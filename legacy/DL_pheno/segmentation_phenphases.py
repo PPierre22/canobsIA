@@ -7,6 +7,7 @@ import torch.nn as nn
 import torch
 import time
 import datetime
+from typing import cast
 from torch.utils.data import DataLoader
 from torchgeo.datasets import RasterDataset, GeoDataset, stack_samples, unbind_samples, BoundingBox
 from torchgeo.samplers import GridGeoSampler, RandomGeoSampler
@@ -54,7 +55,7 @@ def do_segm_Mbalmayo(
     """
     Chargement et gestion des données
     """
-    
+    """
     crs_transformer = Transformer.from_crs("EPSG:4326", "EPSG:32632")
 
     vector = gpd.read_file(shp_path)  
@@ -89,10 +90,11 @@ def do_segm_Mbalmayo(
     lab_to_val = {'L':1, 'D':2, 'F':3}
     
     print(merged_df_full.columns)
-    
+    """
 
     """
     Création des datasest / dataloaders
+    """
     """
     torch.manual_seed(41)
 
@@ -160,7 +162,7 @@ def do_segm_Mbalmayo(
 
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
-    for k in range(start+4, end):   
+    for k in range(start, end):   
         
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
@@ -222,15 +224,20 @@ def do_segm_Mbalmayo(
         train_dataloaders.append(train_dataloader)
         test_dataloaders.append(test_dataloader)
     """
+    """
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
 
-    torch.manual_seed(0)
-    targSize = 518   #224
-    tileSize = 74    #112
-    batch_size = 32
-    list_lab = []
-    proportion_to_remove = 0.90
+    torch.manual_seed(41)
+
+    band_indices = [0]
+    Nb_dates = 3
+    targSize = 518
+    tileSize = 74
+    batch_size = 5
+    #list_lab = []
+    N_chan = len(band_indices)*Nb_dates if band_indices is not None else 3*Nb_dates
+    proportion_to_remove = 0.9
     mean = [0.485*255]*N_chan
     std = [0.229*255]*N_chan
 
@@ -304,7 +311,7 @@ def do_segm_Mbalmayo(
     """
     Adding Paracou data
     """
-    """
+    
     #img_dir_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou"
     #shp_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/230511_species_id_full_buffer25m.shp"
     #pheno_labels_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/Synthese_Pheno_20230724.xlsx"
@@ -339,7 +346,7 @@ def do_segm_Mbalmayo(
     dates_data_df_Par.index = [i for i in range(len(dates_data_df_Par))]
 
     lab_to_val = dict({'L':1, 'D':2, 'F':3})
-    
+    """
     for i in range(len(dates_data_df_Par)):
         
         date = dates_data_df_Par['dates'][i]
@@ -392,7 +399,7 @@ def do_segm_Mbalmayo(
         test_dataloaders.append(test_dataloader)
         
         print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
-    
+    """
     
     torch.manual_seed(41)
 
@@ -401,8 +408,8 @@ def do_segm_Mbalmayo(
     targSize = 518
     tileSize = 74
     batch_size = 5
-    list_lab = []
-    N_chan = len(band_indices)*Nb_dates
+    #list_lab = []
+    N_chan = len(band_indices)*Nb_dates if band_indices is not None else 3*Nb_dates
     proportion_to_remove = 0.9
     mean = [0.485*255]*N_chan
     std = [0.229*255]*N_chan
@@ -428,38 +435,45 @@ def do_segm_Mbalmayo(
             self.datasets = [rasterio.open(fp) for fp in filepaths]
             self.band_indices = band_indices if band_indices is not None else None
 
+            print(self.index)
+
         def __getitem__(self, query):
-            val = False
-            while not val:
-                sample = super().__getitem__(query)
-                tiles = []
-                main_img_ind = int((len(self.datasets)-1)/2)
-                window = rasterio.windows.from_bounds(query.minx, query.miny, query.maxx, query.maxy, transform=self.datasets[main_img_ind].transform)
 
-                for dataset in self.datasets:
-                    tile = dataset.read(window=window)
-                    if self.band_indices is not None : 
-                        tile = tile[self.band_indices, :, :]
-                    tiles.append(tile)
-                print([tile.shape for tile in tiles])
+            #sample = super().__getitem__(query)
 
-                val=True
-                first_shp = tiles[0].shape
-                for tile in tiles[1:]:
-                    if tile.shape!=first_shp:
-                        val=False
-                        break
-            
+            tiles = []
+            for path in filepaths:
+                tile = self._merge_files([path], query, self.band_indexes)
+                if self.band_indices is not None : 
+                    tile = tile[self.band_indices, :, :]
+                tiles.append(tile)
+            sample = {"crs": self.crs, "bbox": query}
             tiles = np.stack(tiles, axis=0)  # Shape: (num_dates, num_bands, tile_size, tile_size)
             shp = tiles.shape
             tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
-            sample['image'] = torch.tensor(tiles)
+
+            #print([tile.shape for tile in tiles])
+
+            sample["image"] = torch.tensor(tiles).to(self.dtype)
+
+            if self.transforms is not None:
+                sample = self.transforms(sample)
+            """
+            tiles = []
+            main_img_ind = int((len(self.datasets)-1)/2)
+            window = rasterio.windows.from_bounds(query.minx, query.miny, query.maxx, query.maxy, transform=self.datasets[main_img_ind].transform)
+            for dataset in self.datasets:
+                tile = dataset.read(window=window)
+                if self.band_indices is not None : 
+                    tile = tile[self.band_indices, :, :]
+                tiles.append(tile)
+            """
             return sample
 
 
     start = int(Nb_dates/2)
     end = len(dates_data_df_Par) - int((Nb_dates-1)/2)
-    for k in range(start+5, end-50):   
+    for k in range(start, end):   
         
         filepaths = [os.path.join(img_dir_Par, dates_data_df_Par['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
@@ -496,7 +510,7 @@ def do_segm_Mbalmayo(
         rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * proportion_to_remove), random_state=0) 
         sel_df = sel_df.drop(rows_to_remove.index)
         sel_df.index = [k for k in range(len(sel_df))]
-
+        list_lab += list(sel_df[date])
             
         img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices)
 
@@ -520,7 +534,8 @@ def do_segm_Mbalmayo(
 
         train_dataloaders.append(train_dataloader)
         test_dataloaders.append(test_dataloader)
-    """
+    
+    print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
     """
     Model definition
     """

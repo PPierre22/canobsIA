@@ -296,7 +296,7 @@ class RandomInsideRoiGeoSampler(GeoSampler):
             ind = np.random.randint(len(valid_ind), dtype=np.int64)
             box = BoundingBox(*self.hits[valid_ind[ind]].bounds)
             bounding_box = get_random_bounding_box(box, self.size, self.res)
-            print(bounding_box)
+            #print(bounding_box)
             yield bounding_box
 
     def __len__(self) -> int:
@@ -441,7 +441,6 @@ def do_train_cont(
         j+=1
         print(j)
         print(loader.dataset.datasets[0].paths)
-        print([data.bounds for data in loader.dataset.datasets[0].datasets])
         for batch in loader:
             bboxes = batch['bbox']
             imgs_tensor = batch['image']
