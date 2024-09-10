@@ -30,32 +30,31 @@ warnings.filterwarnings("ignore")
 
 from utils_segm import ROIDataset, RoiGeoSampler, MultipleGridGeoSampler, RandomInsideRoiGeoSampler, polygon_to_bbox, do_train_cont, export_on_map, do_train_cont_classif, merge_tiles
 
-def do_segm_Mbalmayo(
-        img_dir = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", 
-        shp_path = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp", 
-        pheno_labels_path = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo/labeling_file_Mbalmayo.xlsx",   #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/labeling_file_Mbalmayo.xlsx",
+def do_segm_training(
+        img_dir = "D:/Phenologie/DL_Phenophases/data/Mbalmayo",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", 
+        shp_path = "D:/Phenologie/DL_Phenophases/data/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp", 
+        pheno_labels_path = "D:/Phenologie/DL_Phenophases/data/Mbalmayo/labeling_file_Mbalmayo.xlsx",   #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/labeling_file_Mbalmayo.xlsx",
         model_name = 'vit_base_patch14_dinov2',   #'vit_base_patch16_224_dino',
         N_chan = 3, 
         batch_size = 32, 
         N_epochs = 50,
         ):
+    
     os.chdir(os.path.dirname(img_dir))
 
     # Create a folder where results will be stored
     outdir = os.path.join(os.path.dirname(img_dir), 'outputs')
     if not os.path.exists(outdir):
         os.mkdir(outdir)
-
-    file_name = shp_path.split('/')[-1].split('\\')[-1]
-    date = re.search(r'\d+', file_name).group()
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
 
     """
-    Chargement et gestion des données
+    Chargement et gestion des données de Mbalmayo
     """
-    """
+    
+    #change lat long to EPSG:32632
     crs_transformer = Transformer.from_crs("EPSG:4326", "EPSG:32632")
 
     vector = gpd.read_file(shp_path)  
@@ -76,8 +75,6 @@ def do_segm_Mbalmayo(
     merged_df_full = pd.merge(gdf, pheno_df, how = 'inner', on = 'id')
     merged_df_full['bboxes'] = [polygon_to_bbox(geom) for geom in merged_df_full['geom_crowns']]
 
-    #change lat long to EPSG:32632
-    crs_transformer = Transformer.from_crs("EPSG:4326", "EPSG:32632")
 
     merged_df_full = merged_df_full.loc[~merged_df_full['id'].isin([669])]
 
@@ -90,15 +87,15 @@ def do_segm_Mbalmayo(
     lab_to_val = {'L':1, 'D':2, 'F':3}
     
     print(merged_df_full.columns)
-    """
+    
 
     """
     Création des datasest / dataloaders
     """
-    """
+    
     torch.manual_seed(41)
 
-    band_indices = [0]
+    band_indices = [1]
     Nb_dates = 3
     targSize = 518
     tileSize = 74
@@ -116,7 +113,7 @@ def do_segm_Mbalmayo(
                                     data_keys=["image"])
     train_dataloaders = []
     test_dataloaders = []
-
+    
     class MultiDateRGBDataset(RasterDataset):
         is_image = True
         #filename_regex=r"\d{8}_ORTHO_aligned_global\.tif"
@@ -130,33 +127,29 @@ def do_segm_Mbalmayo(
             self.datasets = [rasterio.open(fp) for fp in filepaths]
             self.band_indices = band_indices if band_indices is not None else None
 
+
         def __getitem__(self, query):
-            val = False
-            while not val:
-                sample = super().__getitem__(query)
-                print(sample['image'].shape)
-                tiles = []
-                main_img_ind = int((len(self.datasets)-1)/2)
-                window = rasterio.windows.from_bounds(query.minx, query.miny, query.maxx, query.maxy, transform=self.datasets[main_img_ind].transform)
 
-                for dataset in self.datasets:
-                    tile = dataset.read(window=window)
-                    if self.band_indices is not None : 
-                        tile = tile[self.band_indices, :, :]
-                    tiles.append(tile)
-                print([tile.shape for tile in tiles])
+            #sample = super().__getitem__(query)
 
-                val=True
-                first_shp = tiles[0].shape
-                for tile in tiles[1:]:
-                    if tile.shape!=first_shp:
-                        val=False
-                        break
-            
+            tiles = []
+            for path in self.paths:
+                tile = self._merge_files([path], query, self.band_indexes)
+                if self.band_indices is not None : 
+                    tile = tile[self.band_indices, :, :]
+                tiles.append(tile)
+            sample = {"crs": self.crs, "bbox": query}
             tiles = np.stack(tiles, axis=0)  # Shape: (num_dates, num_bands, tile_size, tile_size)
             shp = tiles.shape
             tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
-            sample['image'] = torch.tensor(tiles)
+
+            #print([tile.shape for tile in tiles])
+
+            sample["image"] = torch.tensor(tiles).to(self.dtype)
+
+            if self.transforms is not None:
+                sample = self.transforms(sample)
+            
             return sample
 
 
@@ -223,91 +216,8 @@ def do_segm_Mbalmayo(
 
         train_dataloaders.append(train_dataloader)
         test_dataloaders.append(test_dataloader)
-    """
-    """
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(device)
-
-    torch.manual_seed(41)
-
-    band_indices = [0]
-    Nb_dates = 3
-    targSize = 518
-    tileSize = 74
-    batch_size = 5
-    #list_lab = []
-    N_chan = len(band_indices)*Nb_dates if band_indices is not None else 3*Nb_dates
-    proportion_to_remove = 0.9
-    mean = [0.485*255]*N_chan
-    std = [0.229*255]*N_chan
-
-    transform = AugmentationSequential(T.Resize((targSize, targSize)),
-                                    T.Normalize(mean=mean, std=std),
-                                    K.RandomHorizontalFlip(p=0.5),
-                                    K.RandomVerticalFlip(p=0.5),
-                                    data_keys=["image"])
     
-    train_dataloaders = []
-    test_dataloaders = []
-    
-    for i in range(len(dates_data_df)):
-        
-        date = dates_data_df['dates'][i]
-        print(date)
 
-        mask_path = os.path.join(img_dir, dates_data_df['mask'][i])
-
-        if not os.path.exists(mask_path):
-            raster = rasterio.open(os.path.join(img_dir, dates_data_df['img'][i]))      
-            masks = np.zeros((raster.height, raster.width), dtype=np.uint8)
-            print("len df : ", len(sel_df))
-            for j in range(len(sel_df)):
-                label = list(sel_df[date])[j]
-                mask = rasterize(sel_df.iloc[[j]]['geom_crowns'], out_shape = raster.shape, transform = raster.transform, default_value=lab_to_val[label])
-                masks = np.maximum(masks, mask.astype(np.uint8))
-
-
-        sel_df = merged_df_full.loc[merged_df_full[date].isin(['L', 'D', 'F'])]
-        sel_df = sel_df[['id', 'geometry', 'bboxes', 'geom_crowns', date]]
-        #Undersampling of leaf crows
-        leaf_rows = sel_df[sel_df[date]=='L']
-        sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
-        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * proportion_to_remove), random_state=0) 
-        sel_df = sel_df.drop(rows_to_remove.index)
-        sel_df.index = [k for k in range(len(sel_df))]
-        list_lab += list(sel_df[date])
-    
-        print(dates_data_df['img'][i])
-
-        class CustomRasterDataset(RasterDataset):
-            filename_glob=dates_data_df['img'][i]
-            is_image = True
-
-        class CustomMaskDataset(RasterDataset):
-            filename_glob=os.path.basename(mask_path)
-            is_image = False
-
-        img_dataset = CustomRasterDataset(img_dir) 
-
-
-        mask_dataset = CustomMaskDataset(os.path.dirname(mask_path))
-        dataset = img_dataset & mask_dataset
-        
-        dataset.transforms = transform
-
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=len(sel_df), rois = sel_df['bboxes'])
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4), rois = sel_df['bboxes'])
-
-        #train_sampler = RoiGeoSampler(dataset, rois = sel_df['bboxes'][train_indexes])
-        #test_sampler = RoiGeoSampler(dataset, rois = sel_df['bboxes'][test_indexes])
-
-        train_dataloader = DataLoader(dataset, collate_fn=stack_samples, sampler = train_sampler, shuffle=False, batch_size = batch_size)
-        test_dataloader = DataLoader(dataset, collate_fn=stack_samples, sampler = test_sampler, shuffle=False, batch_size = batch_size)
-        train_dataloaders.append(train_dataloader)
-        test_dataloaders.append(test_dataloader)
-        
-        print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
-    """
     """
     Adding Paracou data
     """
@@ -316,9 +226,9 @@ def do_segm_Mbalmayo(
     #shp_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/230511_species_id_full_buffer25m.shp"
     #pheno_labels_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/Synthese_Pheno_20230724.xlsx"
 
-    img_dir_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou"
-    shp_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/230511_species_id_full_buffer25m.shp"
-    pheno_labels_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/Synthese_Pheno_20230724.xlsx"
+    img_dir_Par = "D:/Phenologie/DL_Phenophases/data/Paracou"
+    shp_path_Par = "D:/Phenologie/DL_Phenophases/data/Paracou/230511_species_id_full_buffer25m.shp"
+    pheno_labels_path_Par = "D:/Phenologie/DL_Phenophases/data/Paracou/Synthese_Pheno_20230724.xlsx"
 
     vector_Par = gpd.read_file(shp_path_Par)   
     for i in range(len(vector_Par)) :
@@ -335,7 +245,7 @@ def do_segm_Mbalmayo(
     pheno_df_Par = pheno_df_Par.applymap(lambda x: x.replace(';', '') if type(x)==str else x)
     merged_df_Par = pd.merge(gdf_Par, pheno_df_Par, how = 'inner', on = 'fid_1')
     merged_df_Par['bboxes'] = [polygon_to_bbox(geom) for geom in merged_df_Par['geom_crowns']]
-    merged_df_Par['bboxes2'] = [polygon_to_bbox(geom) for geom in merged_df_Par['geom_buff']]
+    #merged_df_Par['bboxes2'] = [polygon_to_bbox(geom) for geom in merged_df_Par['geom_buff']]
 
     dates_Par = list(merged_df_Par.columns[15:80])
     img_globs_Par = [f"{str(date).replace('-', '')}_ORTHO_aligned_global.tif" for date in dates_Par]
@@ -346,129 +256,6 @@ def do_segm_Mbalmayo(
     dates_data_df_Par.index = [i for i in range(len(dates_data_df_Par))]
 
     lab_to_val = dict({'L':1, 'D':2, 'F':3})
-    """
-    for i in range(len(dates_data_df_Par)):
-        
-        date = dates_data_df_Par['dates'][i]
-        print(date)
-        sel_df = merged_df_Par.loc[merged_df_Par[date].isin(['L', 'D', 'F'])]
-        sel_df = sel_df[['fid_1', 'geometry', 'bboxes', 'geom_crowns', date]]
-        mask_path = os.path.join(img_dir_Par, dates_data_df_Par['mask'][i])
-
-        if not os.path.exists(mask_path):
-            raster = rasterio.open(os.path.join(img_dir_Par, dates_data_df_Par['img'][i]))      
-            masks = np.zeros((raster.height, raster.width), dtype=np.uint8)
-            print("len df : ", len(sel_df))
-            for j in range(len(sel_df)):
-                label = list(sel_df[date])[j]
-                mask = rasterize(sel_df.iloc[[j]]['geom_crowns'], out_shape = raster.shape, transform = raster.transform, default_value=lab_to_val[label])
-                masks = np.maximum(masks, mask.astype(np.uint8))
-
-        #Undersampling of leaf crows
-        leaf_rows = sel_df[sel_df[date]=='L']
-        sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
-        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * proportion_to_remove), random_state=0) 
-        sel_df = sel_df.drop(rows_to_remove.index)
-        sel_df.index = [k for k in range(len(sel_df))]
-        list_lab += list(sel_df[date])
-
-        print(dates_data_df_Par['img'][i])
-
-        class CustomRasterDataset(RasterDataset):
-            filename_glob=dates_data_df_Par['img'][i]
-            is_image = True
-
-        class CustomMaskDataset(RasterDataset):
-            filename_glob=os.path.basename(mask_path)
-            is_image = False
-
-        img_dataset = CustomRasterDataset(img_dir_Par) 
-
-
-        mask_dataset = CustomMaskDataset(os.path.dirname(mask_path))
-        dataset = img_dataset & mask_dataset
-        
-        dataset.transforms = transform
-
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=len(sel_df), rois = sel_df['bboxes'])
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4), rois = sel_df['bboxes'])
-
-        train_dataloader = DataLoader(dataset, collate_fn=stack_samples, sampler = train_sampler, shuffle=False, batch_size = batch_size)
-        test_dataloader = DataLoader(dataset, collate_fn=stack_samples, sampler = test_sampler, shuffle=False, batch_size = batch_size)
-        train_dataloaders.append(train_dataloader)
-        test_dataloaders.append(test_dataloader)
-        
-        print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
-    """
-    
-    torch.manual_seed(41)
-
-    band_indices = [0]
-    Nb_dates = 3
-    targSize = 518
-    tileSize = 74
-    batch_size = 5
-    #list_lab = []
-    N_chan = len(band_indices)*Nb_dates if band_indices is not None else 3*Nb_dates
-    proportion_to_remove = 0.9
-    mean = [0.485*255]*N_chan
-    std = [0.229*255]*N_chan
-
-    transform = AugmentationSequential(T.Resize((targSize, targSize)),
-                                    T.Normalize(mean=mean, std=std),
-                                    K.RandomHorizontalFlip(p=0.5),
-                                    K.RandomVerticalFlip(p=0.5),
-                                    data_keys=["image"])
-    train_dataloaders = []
-    test_dataloaders = []
-
-    class MultiDateRGBDataset(RasterDataset):
-        is_image = True
-        #filename_regex=r"\d{8}_ORTHO_aligned_global\.tif"
-        #date_format = "%Y%m%d"
-        
-        def __init__(self, filepaths, band_indices=None, crs = None, res = None, transforms=None):
-
-            super().__init__(paths=filepaths, crs=crs, res=res, transforms=transforms)
-
-            self.paths = filepaths
-            self.datasets = [rasterio.open(fp) for fp in filepaths]
-            self.band_indices = band_indices if band_indices is not None else None
-
-            print(self.index)
-
-        def __getitem__(self, query):
-
-            #sample = super().__getitem__(query)
-
-            tiles = []
-            for path in filepaths:
-                tile = self._merge_files([path], query, self.band_indexes)
-                if self.band_indices is not None : 
-                    tile = tile[self.band_indices, :, :]
-                tiles.append(tile)
-            sample = {"crs": self.crs, "bbox": query}
-            tiles = np.stack(tiles, axis=0)  # Shape: (num_dates, num_bands, tile_size, tile_size)
-            shp = tiles.shape
-            tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
-
-            #print([tile.shape for tile in tiles])
-
-            sample["image"] = torch.tensor(tiles).to(self.dtype)
-
-            if self.transforms is not None:
-                sample = self.transforms(sample)
-            """
-            tiles = []
-            main_img_ind = int((len(self.datasets)-1)/2)
-            window = rasterio.windows.from_bounds(query.minx, query.miny, query.maxx, query.maxy, transform=self.datasets[main_img_ind].transform)
-            for dataset in self.datasets:
-                tile = dataset.read(window=window)
-                if self.band_indices is not None : 
-                    tile = tile[self.band_indices, :, :]
-                tiles.append(tile)
-            """
-            return sample
 
 
     start = int(Nb_dates/2)
@@ -536,6 +323,7 @@ def do_segm_Mbalmayo(
         test_dataloaders.append(test_dataloader)
     
     print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
+
     """
     Model definition
     """
@@ -596,10 +384,10 @@ def do_segm_Mbalmayo(
     """
     Model training
     """
-    train_name = "LFD_both_sites_dinov2"
+    train_name = "LFD_both_sites_dinov2_3dates_green_norm"
     model_out_path = os.path.join(outdir, f"trained_model_{train_name}.pkl")
 
-    weights = torch.tensor([0.0001, 0.15, 0.30, 0.5499])
+    weights = torch.tensor([0.0001, 0.15, 0.40, 0.4499])
     print("weights : ", weights)
     loss_f = nn.CrossEntropyLoss(weight = weights.to(device))
 
@@ -607,6 +395,7 @@ def do_segm_Mbalmayo(
     val_losses = []
     metrics = []
     N_epochs = 50
+
     for i in range(N_epochs):
         print(f"\nEpoch {i+1}")
         res = do_train_cont(
@@ -633,6 +422,8 @@ def do_segm_Mbalmayo(
     plt.savefig(os.path.join(outdir, f"training_loss_{train_name}.png"))
 
 
+
+
 def inference(img_dir, img_glob, out_path, model, targSize = 224, batch_size = 32, N_chan = 3):           #ONE IMG AT A TIME
 
     mean = [0.485*255]*N_chan
@@ -650,7 +441,7 @@ def inference(img_dir, img_glob, out_path, model, targSize = 224, batch_size = 3
     #roi = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
     #roi = merged_df_full.loc[merged_df_full[selected_date].isin(['D'])].dropna(subset=[selected_date])['bboxes'])
 
-    torch.manual_seed(10)
+    torch.manual_seed(42)
 
     #sampler = RoiGeoSampler(dataset, rois = roi)
     #sampler = MultipleGridGeoSampler(inf_dataset, size=112, stride=112, roi_bounds = roi)
@@ -715,6 +506,6 @@ def inference(img_dir, img_glob, out_path, model, targSize = 224, batch_size = 3
     with rasterio.open(out_path, 'w', **meta_og_img) as dst:
         dst.write(merged_raster, 1)
 
-do_segm_Mbalmayo()
+do_segm_training()
 
 #inference("/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", "20210726_ORTHO_aligned_global.tif", "/lus/work/CT1/cin4566/htulet/pheno_DL_raster_outputs/merged_raster_20210726_ORTHO.tif")

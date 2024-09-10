@@ -428,13 +428,15 @@ def do_train_cont(
         test_dataloader, 
         model,
         loss_f, 
-        learning_rate = 10**-5,
+        learning_rate = 1e-5,
         target_variable='C_id',
+        TempMAE = False,
         ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     optimizer = Adam(model.parameters(), lr=learning_rate)
     train_loss = 0
     valid_loss = 0
+    max_dim = 5 if TempMAE else 4
     model.train()
     j = 0
     for loader in train_dataloader:
@@ -446,7 +448,7 @@ def do_train_cont(
             imgs_tensor = batch['image']
             imgs_tensor = imgs_tensor.type(torch.float32)
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
-            if len(imgs_tensor.shape) > 4:
+            if len(imgs_tensor.shape) > max_dim:
                 ## data aug with kornia may create empty dim ?
                 imgs_tensor = imgs_tensor.squeeze(1)
             do_forward = True
@@ -456,7 +458,10 @@ def do_train_cont(
                 do_forward = False
             if do_forward:
                 imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
-                output = model(imgs_tensor.to(device))
+                if TempMAE:
+                    _, output, _ = model(imgs_tensor.to(device))
+                else:
+                    output = model(imgs_tensor.to(device))
                 loss = loss_f(output.type(torch.float32).to(device), labels.to(device))
                 """
                 if torch.isnan(loss.item()):
@@ -489,17 +494,21 @@ def do_train_cont(
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
             b_size_test = imgs_tensor.shape[0]
             ## data aug with kornia may create empty dim ?
-            if len(imgs_tensor.shape) > 4:
+            if len(imgs_tensor.shape) > max_dim:
                 imgs_tensor = imgs_tensor.squeeze(1)
             do_forward = True
-            imgs_tensor, bboxes, labels, is_non_empty = remove_black_tiles(imgs_tensor, bboxes, labels)
+            #imgs_tensor, bboxes, labels, is_non_empty = remove_black_tiles(imgs_tensor, bboxes, labels)
             if is_non_empty == False:
                 do_forward = False
 
             if do_forward:
                 imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
                 with torch.no_grad():
-                    preds = model(imgs_tensor.to(device))
+                    if TempMAE:
+                        _, preds, _ = model(imgs_tensor.to(device))
+                        print("pred shape : ", preds.shape)
+                    else:
+                        preds = model(imgs_tensor.to(device))
                     list_y_pred_val += list(torch.flatten(preds.argmax(1)).detach().cpu().numpy())
                     list_y_val += list(torch.flatten(labels).numpy())
                     list_bbox += bboxes
@@ -756,12 +765,12 @@ def merge_tiles(tiles, map_bboxes, og_img_meta):
     blank_data = np.full((og_img_meta['height'], og_img_meta['width']), 255, dtype='uint8')
 
     for tile, tile_bb in zip(tiles, map_bboxes):
-        print(tile_bb)
+        #print(tile_bb)
         window = rasterio.windows.from_bounds(
             tile_bb.minx, tile_bb.miny, tile_bb.maxx, tile_bb.maxy,
             transform=tf
         )
-        print(window)
+        #print(window)
         blank_data[int(window.row_off):int(window.row_off + window.height), int(window.col_off):int(window.col_off + window.width)] = tile
 
     return blank_data
