@@ -101,8 +101,9 @@ def do_segm_training(
     tileSize = 74
     batch_size = 5
     list_lab = []
+    test_prop = 0.2
     N_chan = len(band_indices)*Nb_dates
-    proportion_to_remove = 0.9
+    proportion_to_remove = 0.0
     mean = [0.485*255]*N_chan
     std = [0.229*255]*N_chan
 
@@ -158,7 +159,7 @@ def do_segm_training(
     for k in range(start, end):   
         
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-
+        print(filepaths)
         date = dates_data_df['dates'][k]
         print(date)
 
@@ -205,9 +206,9 @@ def do_segm_training(
         
         dataset.transforms = transform
 
-        #train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=len(sel_df), rois = sel_df['bboxes'])     #length=len(sel_df)
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4), rois = sel_df['bboxes'])
+        train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
+        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
+        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])
         #train_sampler = RandomGeoSampler(dataset, size=tileSize, length=len(sel_df))
         #test_sampler = RandomGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4))
 
@@ -310,9 +311,9 @@ def do_segm_training(
         
         dataset.transforms = transform
 
-        #train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=len(sel_df), rois = sel_df['bboxes'])     #length=len(sel_df)
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4), rois = sel_df['bboxes'])
+        train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
+        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
+        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])
         #train_sampler = RandomGeoSampler(dataset, size=tileSize, length=len(sel_df))
         #test_sampler = RandomGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4))
 
@@ -420,8 +421,6 @@ def do_segm_training(
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(val_losses), label = "Validation loss")
     plt.legend()
     plt.savefig(os.path.join(outdir, f"training_loss_{train_name}.png"))
-
-
 
 
 def inference(img_dir, img_glob, out_path, model, targSize = 224, batch_size = 32, N_chan = 3):           #ONE IMG AT A TIME
