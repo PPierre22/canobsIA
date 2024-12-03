@@ -388,7 +388,7 @@ start = int(Nb_dates/2)
 end = len(dates_data_df) - int((Nb_dates-1)/2)
 
 
-k=14
+k=14     # Column of first date 
 filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
 inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])) 
@@ -465,8 +465,8 @@ for k in range(start, end):
                         )
                         #print(tile)
                         tile = np.array(tile, dtype=np.float16)
-                        blank_data[:, int(window.row_off):int(window.row_off + window.height), int(window.col_off):int(window.col_off + window.width)] += tile       #+=
-                        count_canvas[int(window.row_off):int(window.row_off + window.height), int(window.col_off):int(window.col_off + window.width)] += 1
+                        blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[1]] += tile       #+=
+                        count_canvas[int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[1]] += 1
                     del label
                     del batch_bboxes
             except Exception as e:
