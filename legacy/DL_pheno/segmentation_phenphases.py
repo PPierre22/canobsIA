@@ -27,13 +27,13 @@ from rasterio.features import rasterize
 
 import warnings
 warnings.filterwarnings("ignore")
-
+from DOFA.models_dwv import vit_base_patch16
 from utils_segm import ROIDataset, RoiGeoSampler, MultipleGridGeoSampler, RandomInsideRoiGeoSampler, polygon_to_bbox, do_train_cont, export_on_map, do_train_cont_classif, merge_tiles
 
 def do_segm_training(
-        img_dir = "D:/Phenologie/DL_Phenophases/data/Mbalmayo",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", 
-        shp_path = "D:/Phenologie/DL_Phenophases/data/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp", 
-        pheno_labels_path = "D:/Phenologie/DL_Phenophases/data/Mbalmayo/labeling_file_Mbalmayo.xlsx",   #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/labeling_file_Mbalmayo.xlsx",
+        img_dir = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", 
+        shp_path = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp", 
+        pheno_labels_path = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo/labeling_file_Mbalmayo.xlsx",   #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/labeling_file_Mbalmayo.xlsx",
         model_name = 'vit_base_patch14_dinov2',   #'vit_base_patch16_224_dino',
         N_chan = 3, 
         batch_size = 32, 
@@ -49,6 +49,9 @@ def do_segm_training(
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
+
+    DOFA = True
+    wavelengths = [0.665, 0.56, 0.49]
 
     """
     Chargement et gestion des données de Mbalmayo
@@ -97,8 +100,12 @@ def do_segm_training(
 
     band_indices = [1]
     Nb_dates = 3
-    targSize = 518
-    tileSize = 74
+    if not DOFA : 
+        targSize = 518
+        tileSize = 74
+    else:
+        targSize = 224
+        tileSize = 112
     batch_size = 5
     list_lab = []
     test_prop = 0.2
@@ -227,9 +234,9 @@ def do_segm_training(
     #shp_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/230511_species_id_full_buffer25m.shp"
     #pheno_labels_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/Synthese_Pheno_20230724.xlsx"
 
-    img_dir_Par = "D:/Phenologie/DL_Phenophases/data/Paracou"
-    shp_path_Par = "D:/Phenologie/DL_Phenophases/data/Paracou/230511_species_id_full_buffer25m.shp"
-    pheno_labels_path_Par = "D:/Phenologie/DL_Phenophases/data/Paracou/Synthese_Pheno_20230724.xlsx"
+    img_dir_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou"
+    shp_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/230511_species_id_full_buffer25m.shp"
+    pheno_labels_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/Synthese_Pheno_20230724.xlsx"
 
     vector_Par = gpd.read_file(shp_path_Par)   
     for i in range(len(vector_Par)) :
@@ -329,13 +336,18 @@ def do_segm_training(
     Model definition
     """
     class MySegmentationModel(nn.Module):
-        def __init__(self, transformer_backbone, seg_head):
+        def __init__(self, transformer_backbone, seg_head, DOFA = False, wavelengths = None):
             super(MySegmentationModel, self).__init__()
             self.transformer_backbone = transformer_backbone
             self.segmentation_head = seg_head
+            self.DOFA = DOFA
+            self.wavelengths = wavelengths
             
         def forward(self, x):
-            features = self.transformer_backbone.forward_features(x)
+            if self.DOFA:
+                features = self.transformer_backbone.forward_features(x, wave_list=self.wavelengths)
+            else:
+                features = self.transformer_backbone.forward_features(x)
             output = self.segmentation_head(features)
             
             return output
@@ -359,33 +371,53 @@ def do_segm_training(
             #print("x after fold : ", x.shape)
             return x
 
-    model_backbone = timm.create_model(model_name, pretrained=True)  #pretrained=False
+      #pretrained=False
     #model = timm.create_model('vit_base_patch14_dinov2', pretrained=True, num_classes=2)
     #d = torch.load("/lus/work/CT1/cin4566/htulet/data_DL/pretrained_mod/dino_vitbase16_pretrain.pth")
     #d = torch.load("Z:/users/HadrienTulet/DL_pheno/data/outputs/trained_model_LFD_both_sites_dinov2.pkl")
     #d2 = OrderedDict([(k[9:], v) for k, v in d.items() if ('backbone' in k)])
     #model_backbone.load_state_dict(d, strict=False)
     
-    model_backbone.patch_embed.proj = nn.Conv2d(N_chan, 768,
-                kernel_size=(14, 14), stride=(14, 14))              #kernel_size=(16, 16), stride=(16, 16)
-    model_backbone.head = nn.Identity()
+    if not DOFA:
+        model_backbone = timm.create_model(model_name, pretrained=True)
+        model_backbone.patch_embed.proj = nn.Conv2d(N_chan, 768,
+                    kernel_size=(14, 14), stride=(14, 14))              #kernel_size=(16, 16), stride=(16, 16)
+        model_backbone.head = nn.Identity()
+
+    else:
+        check_point = torch.load('../DOFA/checkpoints/DOFA_ViT_base_e100.pth')
+        model_backbone = vit_base_patch16(global_pool=False, img_size=224)
+        #check_point['pos_embed'] = vit_model.pos_embed
+        model_backbone.load_state_dict(check_point, strict=False)
+        # missing_keys=['fc_norm.weight', 'fc_norm.bias', 'head.weight', 'head.bias'], unexpected_keys=['mask_token', 'norm.weight', 'norm.bias', 'projector.weight', 'projector.bias']
 
     freeze_backbone=True
     if freeze_backbone:
         for name, param in model_backbone.named_parameters():
             param.requires_grad = name[:4]=="head"
+                
 
-    head = SegmHead(74, 2, 768, 4)  #SegmHead(112, 8, 768, 4)  
-    for name, param in head.named_parameters():
-        param.requires_grad = True
+    if not DOFA:
+        head = SegmHead(74, 2, 768, 4)  #SegmHead(112, 8, 768, 4) 
+        for name, param in head.named_parameters():
+            param.requires_grad = True
+        model = MySegmentationModel(model_backbone, head)
 
-    model = MySegmentationModel(model_backbone, head)
+    else:
+        head = SegmHead(112, 8, 768, 4) 
+        for name, param in head.named_parameters():
+            param.requires_grad = True
+        model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
+
     model.to(device)
 
     """
     Model training
     """
-    train_name = "LFD_both_sites_dinov2_3dates_green_norm"
+    if not DOFA :
+        train_name = "LFD_both_sites_dinov2_3dates_green_norm"
+    else:
+        train_name = "LFD_both_sites_DOFA_3d3b"
     model_out_path = os.path.join(outdir, f"trained_model_{train_name}.pkl")
 
     weights = torch.tensor([0.0001, 0.15, 0.40, 0.4499])
@@ -433,7 +465,7 @@ def inference(img_dir, img_glob, out_path, model, targSize = 224, batch_size = 3
     class CustomDataset(RasterDataset):
         filename_glob = img_glob
 
-    inf_dataset = CustomDataset(img_dir, transforms = AugmentationSequential(T.Resize((targSize, targSize)), data_keys=["image"]))           
+    inf_dataset = CustomDataset(img_dir, transforms = AugmentationSequential(T.Resize((targSize, targSize)), data_keys=["image"]))
     inf_dataset.filename_glob = img_glob
     bb = inf_dataset.index.bounds
     print(bb)

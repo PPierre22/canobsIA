@@ -33,6 +33,7 @@ import functools
 warnings.filterwarnings("ignore")
 #from utils import ROIDataset, RoiGeoSampler, MultipleGridGeoSampler, RandomInsideRoiGeoSampler, polygon_to_bbox
 from Prithvi_run_inference import MaskedAutoencoderViT
+from DOFA.models_dwv import vit_base_patch16
 
 
 
@@ -52,16 +53,21 @@ def fix_metadata(im_inf, og_meta):
     return og_meta, im_inf_red
 
 
-DL_dir = os.getcwd()
-os.chdir(DL_dir)
+#DL_dir = os.getcwd()
+#os.chdir(DL_dir)
 
 TempMAE=False
+DOFA = True
 
 img_dir = "data/Paracou"
 
 model_name = 'vit_base_patch14_dinov2'
 
 shp_path = "data/Paracou/230511_species_id_full_buffer25m.shp"
+
+pheno_path = "data/Paracou/Synthese_Pheno_20230724.xlsx"
+
+out_dir = "data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
 
 vector = gpd.read_file(shp_path)   
 for i in range(len(vector)) :
@@ -71,7 +77,7 @@ vector['geom_crowns'] = [Polygon(shapes[0]) for shapes in vector.geometry.interi
 vector['geom_buff'] = [shapes for shapes in vector.geometry]
 gdf = vector
 
-pheno_df = pd.read_excel("data/Paracou/Synthese_Pheno_20230724.xlsx", sheet_name = 'Series', skiprows=2)
+pheno_df = pd.read_excel(pheno_path, sheet_name = 'Series', skiprows=2)
 pheno_df.rename(columns={f'{pheno_df.columns[2]}' : 'fid_1'}, inplace=True)
 df_cols = pheno_df.columns
 pheno_df.columns = list(df_cols[:12]) + [dt.date() for dt in df_cols[12:]]
@@ -130,13 +136,18 @@ class MultiDateRGBDataset(RasterDataset):
 
 if not TempMAE:   
     class MySegmentationModel(nn.Module):
-        def __init__(self, transformer_backbone, seg_head):
+        def __init__(self, transformer_backbone, seg_head, DOFA = False, wavelengths = None):
             super(MySegmentationModel, self).__init__()
             self.transformer_backbone = transformer_backbone
             self.segmentation_head = seg_head
+            self.DOFA = DOFA
+            self.wavelengths = wavelengths
             
         def forward(self, x):
-            features = self.transformer_backbone.forward_features(x)
+            if self.DOFA:
+                features = self.transformer_backbone.forward_features(x, wave_list=self.wavelengths)
+            else:
+                features = self.transformer_backbone.forward_features(x)
             output = self.segmentation_head(features)
             
             return output
@@ -256,7 +267,7 @@ else:
 Inference
 """
 
-if not TempMAE:
+if not TempMAE and not DOFA :
     N_chan = 9
 
     model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
@@ -276,6 +287,22 @@ if not TempMAE:
     mean = [0.485*255]*N_chan
     std = [0.229*255]*N_chan
 
+elif DOFA :
+    N_chan = 9
+    wavelengths = [0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
+
+    targSize = 224
+    mean = [0.485*255]*N_chan
+    std = [0.229*255]*N_chan
+
+    model_backbone = vit_base_patch16(global_pool=False, img_size=224)
+    head = SegmHead(112, 8, 768, 4)
+
+    checkpoint = torch.load("data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl")
+    #check_point['pos_embed'] = vit_model.pos_embed
+    trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
+    trained_model.load_state_dict(checkpoint, strict=True)
+    trained_model.cuda()
 """
 Nb_dates = 3
 band_indices = None #[1]
@@ -391,15 +418,16 @@ end = len(dates_data_df) - int((Nb_dates-1)/2)
 k=14     # Column of first date 
 filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
-inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])) 
+inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]))
 bb = inf_dataset.index.bounds
-ROI = BoundingBox(bb[0]+400, bb[1]-400, bb[2]+400, bb[3]-400, bb[4], bb[5])
+#ROI = BoundingBox(bb[0]+400, bb[1]-400, bb[2]+400, bb[3]-400, bb[4], bb[5])
+ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
 print(bb)
 print(ROI)
 for k in range(start, end):  
     filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
     print("filepaths : ", filepaths)
-    inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])) 
+    inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]))
     bb = inf_dataset.index.bounds
     roi = ROI
 
@@ -408,8 +436,8 @@ for k in range(start, end):
     og_img_meta['count'] = 3
     og_img_meta['dtype'] = 'uint8'
 
-    size = 74
-    stride = 37
+    size = 112
+    stride = 7
     batch_size = 16
     max_dim = 5 if TempMAE else 4
 
@@ -475,13 +503,12 @@ for k in range(start, end):
     
     #blank_data[:, count_canvas==0] = 0
     #mask = np.where(count_canvas == 0, True, False)
-    blank_data = np.array(blank_data, dtype=np.float16)
-    blank_data = np.array(blank_data/ np.where(count_canvas == 0, 1, count_canvas), dtype=np.float16)
+    blank_data = np.array(blank_data, dtype=np.float32)
+    blank_data = np.array(blank_data/ np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
     min = np.min(blank_data[blank_data!=0])
     max = np.max(blank_data[blank_data!=0])
     blank_data = 255 * (blank_data - min) / (max-min)
     blank_data[:, count_canvas==0] = 255
-
 
     og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
     meta_og_img = og_img.meta.copy()
@@ -489,10 +516,10 @@ for k in range(start, end):
     meta_og_img['dtype']='uint8'
     new_meta, im_inf_red = fix_metadata(blank_data, meta_og_img)
     im_inf_red = im_inf_red[[2, 0, 1], :, :]        #swap channels so that green=leaf, blue=leafless, red=flush
-    
-    out_dir = "data/outputs/rasters/all_Paracou_dates_stride37_all_map"
+      
     with rasterio.open(os.path.join(out_dir, f"{dates_data_df['img'][k][:8]}_pred_{"TempMAE" if TempMAE else "dinov2"}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}.tif"), 'w', **new_meta) as dst:             #str(selected_date).replace("-", "")
         dst.write(im_inf_red)
+
 
 
 #Create timelapse gif
