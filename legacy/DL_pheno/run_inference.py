@@ -1,63 +1,42 @@
-import geopandas as gpd
-import pandas as pd
-import os 
-import torch
-from pyproj import Transformer
-import torch.nn as nn
-import matplotlib.pyplot as plt
-import re
-import numpy as np
-import torch.nn as nn
-import torch.nn.functional as F
-import time
+# Misc imports
+import argparse
 import datetime
-from torch.utils.data import DataLoader, ConcatDataset
-from torchgeo.datasets import RasterDataset, GeoDataset, IntersectionDataset, stack_samples, unbind_samples, BoundingBox
-from torchgeo.samplers import GridGeoSampler, RandomGeoSampler
-from torchgeo.transforms import AugmentationSequential
-import kornia.augmentation as K
-import torchvision.transforms as T
-from PIL import Image, ImageDraw, ImageFont
-from shapely.geometry import Polygon, mapping
-import timm
-import pickle
 from collections import OrderedDict
-import rasterio
-from sklearn.model_selection import train_test_split
-from rasterio.features import rasterize
+import os
 import warnings
-import sys
-from rasterio import Affine
+warnings.filterwarnings("ignore")
+
+# Data mangement imports
 from einops import rearrange
 import functools
-import gc
-warnings.filterwarnings("ignore")
-#from utils import ROIDataset, RoiGeoSampler, MultipleGridGeoSampler, RandomInsideRoiGeoSampler, polygon_to_bbox
+from shapely.geometry import Polygon
+import numpy as np
+import geopandas as gpd
+import pandas as pd
+import rasterio
+
+# DL imports
+import timm
+from torch.utils.data import DataLoader
+from torchgeo.datasets import stack_samples, BoundingBox
+from torchgeo.samplers import GridGeoSampler
+from torchgeo.transforms import AugmentationSequential
+import torch
+import torch.nn as nn
+import torchvision.transforms as T
+
+#local imports
+from utils_inference import *
 from Prithvi_run_inference import MaskedAutoencoderViT
 from DOFA.models_dwv import vit_base_patch16
 
-
-
-def fix_metadata(im_inf, og_meta):
-    mask = np.any(im_inf != 255, axis=0)
-
-    rows, cols = np.where(mask)
-    row_min, row_max = rows.min(), rows.max()
-    col_min, col_max = cols.min(), cols.max()
-    print((row_min, row_max, col_min, col_max))
-    im_inf_red = im_inf[:, row_min:row_max+1, col_min:col_max+1]
-    og_meta['width'] = int(col_max-col_min)
-    og_meta['height'] = int(row_max-row_min)
-    tf = og_meta['transform']
-    og_meta['transform'] = Affine(tf[0], tf[1], tf[2]+tf[0]*col_min, tf[3], tf[4], tf[5]+tf[4]*row_min)
-
-    return og_meta, im_inf_red
-
+parser = argparse.ArgumentParser()
+parser.add_argument()
 
 DL_dir = os.getcwd()
 #os.chdir(DL_dir)
 
-TempMAE=False
+Prithvi=False
 DOFA = True
 
 img_dir = "data/Paracou"
@@ -70,102 +49,13 @@ pheno_path = "data/Paracou/Synthese_Pheno_20230724.xlsx"
 
 out_dir = "data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
 
-vector = gpd.read_file(shp_path)   
-for i in range(len(vector)) :
-    if vector['geometry'][i].geom_type == 'MultiPolygon':
-        vector['geometry'][i] = vector['geometry'][i].geoms[0]
-vector['geom_crowns'] = [Polygon(shapes[0]) for shapes in vector.geometry.interiors]
-vector['geom_buff'] = [shapes for shapes in vector.geometry]
-gdf = vector
 
-pheno_df = pd.read_excel(pheno_path, sheet_name = 'Series', skiprows=2)
-pheno_df.rename(columns={f'{pheno_df.columns[2]}' : 'fid_1'}, inplace=True)
-df_cols = pheno_df.columns
-pheno_df.columns = list(df_cols[:12]) + [dt.date() for dt in df_cols[12:]]
-pheno_df = pheno_df.applymap(lambda x: x.replace(';', '') if type(x)==str else x)
-merged_df_full = pd.merge(gdf, pheno_df, how = 'inner', on = 'fid_1')
-
-dates = list(merged_df_full.columns[15:80])
-img_globs = [f'{str(date).replace('-', '')}_ORTHO_aligned_global.tif' for date in dates]
-mask_paths = [f'{img_glob.split('.')[0]}_mask_LDF.tif' for img_glob in img_globs]
-
-dates_data_df = pd.DataFrame({'dates':dates, 'img':img_globs, 'mask':mask_paths})
-dates_data_df = dates_data_df[~dates_data_df['dates'].isin([datetime.date(2021,5,17), datetime.date(2022,7,17)])]
-dates_data_df.index = [i for i in range(len(dates_data_df))]
-
-lab_to_val = dict({'L':1, 'D':2, 'F':3})
-
-merged_df_full = merged_df_full.drop(columns=[datetime.date(2021,5,17), datetime.date(2022,7,17)])
-
-class MultiDateRGBDataset(RasterDataset):
-    is_image = True
-    
-    def __init__(self, filepaths, band_indices=None, crs = None, res = None, transforms=None):
-
-        super().__init__(paths=filepaths, crs=crs, res=res, transforms=transforms)
-
-        self.paths = filepaths
-        self.datasets = [rasterio.open(fp) for fp in filepaths]
-        self.band_indices = band_indices if band_indices is not None else None
+extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
+img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions)]
+dates_data_df = pd.DataFrame({'img':img_files})
 
 
-    def __getitem__(self, query):
-        tiles = []
-        for path in self.paths:
-            tile = self._merge_files([path], query, self.band_indexes)
-            if self.band_indices is not None : 
-                tile = tile[self.band_indices, :, :]
-            tiles.append(tile)
-        sample = {"crs": self.crs, "bbox": query}
-        tiles = np.stack(tiles, axis=0)  # Shape: (num_dates, num_bands, tile_size, tile_size)
-        if not TempMAE:
-            shp = tiles.shape
-            tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
-            sample['image'] = torch.tensor(tiles).to(self.dtype)
-
-        else:
-            tiles = torch.tensor(tiles).to(self.dtype)
-            sample["image"] = torch.einsum('tchw->cthw', tiles)
-            
-        if self.transforms is not None:
-            sample = self.transforms(sample)
-        return sample        
-
-if not TempMAE:   
-    class MySegmentationModel(nn.Module):
-        def __init__(self, transformer_backbone, seg_head, DOFA = False, wavelengths = None):
-            super(MySegmentationModel, self).__init__()
-            self.transformer_backbone = transformer_backbone
-            self.segmentation_head = seg_head
-            self.DOFA = DOFA
-            self.wavelengths = wavelengths
-            
-        def forward(self, x):
-            if self.DOFA:
-                features = self.transformer_backbone.forward_features(x, wave_list=self.wavelengths)
-            else:
-                features = self.transformer_backbone.forward_features(x)
-            output = self.segmentation_head(features)
-            
-            return output
-        
-
-    class SegmHead(nn.Module):
-        def __init__(self, image_size, patch_size, embed_size, output_dims):
-            super().__init__()
-            self.patch_size = patch_size
-            self.output_dims = output_dims
-            self.projection = nn.Linear(embed_size, patch_size * patch_size * output_dims)
-            self.fold = nn.Fold(output_size=(image_size, image_size), kernel_size=patch_size, stride=patch_size)
-        
-        def forward(self, x):
-            x = self.projection(x)
-            x = x.permute(0, 2, 1)
-            x = self.fold(x[:, :, 1:])    #we get rid of the cls_token
-            return x
-
-
-else:
+if Prithvi:
     band_indices = None
     Nb_dates = 3
     targSize = 224
@@ -254,7 +144,7 @@ else:
 Inference
 """
 
-if not TempMAE and not DOFA :
+if not Prithvi and not DOFA :
     N_chan = 9
 
     model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
@@ -321,7 +211,7 @@ for k in range(start, end):
     size = 74
     stride = 37
     batch_size = 16
-    max_dim = 5 if TempMAE else 4
+    max_dim = 5 if Prithvi else 4
 
     torch.manual_seed(10)
 
@@ -361,7 +251,7 @@ for k in range(start, end):
         if do_forward:
             try:
                 with torch.no_grad():
-                    if TempMAE:
+                    if Prithvi:
                         _, preds, _ = trained_model(images)
                     else:
                         preds = trained_model(images)
@@ -383,8 +273,6 @@ for k in range(start, end):
                 print(f"An error occurred: {e}")
         i+=1
     
-    #blank_data[:, count_canvas==0] = 0
-    #mask = np.where(count_canvas == 0, True, False)
     blank_data = np.array(blank_data, dtype=np.float32)
     blank_data = np.array(blank_data/ np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
     min = np.min(blank_data[blank_data!=0])
@@ -399,36 +287,5 @@ for k in range(start, end):
     new_meta, im_inf_red = fix_metadata(blank_data, meta_og_img)
     im_inf_red = im_inf_red[[2, 0, 1], :, :]        #swap channels so that green=leaf, blue=leafless, red=flush
       
-    with rasterio.open(os.path.join(out_dir, f"{dates_data_df['img'][k][:8]}_pred_{"TempMAE" if TempMAE else "dinov2"}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}.tif"), 'w', **new_meta) as dst:             #str(selected_date).replace("-", "")
+    with rasterio.open(os.path.join(out_dir, f"{dates_data_df['img'][k][:8]}_pred_{"Prithvi" if Prithvi else "dinov2"}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}.tif"), 'w', **new_meta) as dst:             #str(selected_date).replace("-", "")
         dst.write(im_inf_red)
-
-
-"""
-#Create timelapse gif
-
-file_list = sorted([f for f in os.listdir(out_dir) if f.endswith('.tif')])
-images = []
-for file in file_list:
-    img = Image.open(os.path.join(out_dir, file)).convert("RGB") 
-    draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype("arial.ttf", 40) 
-    #font = ImageFont.load_default()
-
-    # Add text to the image
-    text = file[:4]+"-"+file[4:6]+"-"+file[6:8]
-    text_bbox = draw.textbbox((0, 0), text, font=font) 
-    text_width, text_height = text_bbox[2] - text_bbox[0], text_bbox[3] - text_bbox[1]
-    draw.text((10, 10), text, fill="black", font=font, )
-
-    images.append(img)
-
-# Save as GIF
-gif_path = os.path.join(out_dir, "timelapse.gif")
-images[0].save(
-    gif_path,
-    save_all=True,
-    append_images=images[1:], 
-    duration = 500,
-    loop=0 
-)  
-"""

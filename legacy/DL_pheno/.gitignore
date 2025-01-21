@@ -1,3 +1,4 @@
+/demo.ipynb
 /data/*
 /debug_cluster/*
 old_raster_dataset.py
@@ -7,4 +8,3 @@ outputs/*
 segmentation_phenophases.ipynb
 DOFA
 DOFA/*
-
