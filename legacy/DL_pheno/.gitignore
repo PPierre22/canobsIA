@@ -3,4 +3,8 @@
 old_raster_dataset.py
 classif_pheno.clr
 classif_pheno_mask.clr
+outputs/*
 segmentation_phenophases.ipynb
+DOFA
+DOFA/*
+
