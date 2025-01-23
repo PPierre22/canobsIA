@@ -36,10 +36,14 @@ def load_config(file_path):
         config = yaml.safe_load(file)
     return config
 
+parser = argparse.ArgumentParser()
+parser.add_argument('--config', type=str, default = "config.yaml")
+args = parser.parse_args()
+
 
 if __name__ == '__main__':
    
-    config = load_config("config.yaml")
+    config = load_config(args.config)
 
 
     parser = argparse.ArgumentParser()
