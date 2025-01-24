@@ -45,27 +45,26 @@ if __name__ == '__main__':
    
     config = load_config(args.config)
 
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument("checkpoint_path")
-    parser.add_argument("model")
-
     DL_dir = os.getcwd()
     #os.chdir(DL_dir)
+    torch.manual_seed(config['training']['seed'])
 
-    model = 'dinov2'
+    model = config['model']['architecture'] = 'dinov2'
 
     assert model in ['dinov2', 'Pritvi', 'DOFA']
-    img_dir = "data/Paracou"
+    img_dir = config['data']['img_dir']     #"data/Paracou"
 
-    model_name = 'vit_base_patch14_dinov2'
+    if model == 'dinov2':
+        model_name = 'vit_base_patch14_dinov2'
 
-    shp_path = "data/Paracou/230511_species_id_full_buffer25m.shp"
+    shp_path = config['data']['shp_path']       #"data/Paracou/230511_species_id_full_buffer25m.shp"
 
-    pheno_path = "data/Paracou/Synthese_Pheno_20230724.xlsx"
+    pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
 
-    out_dir = "data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
+    out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
 
+    Nb_dates = config['data']['N_dates']
+    N_chan = config['data']['N_chan']
 
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
     img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions)]
@@ -74,7 +73,6 @@ if __name__ == '__main__':
 
     if model = "Prithvi":
         band_indices = None
-        Nb_dates = 3
         targSize = 224
         tileSize = 112
         mean = [0.485*255]*Nb_dates
@@ -146,7 +144,7 @@ if __name__ == '__main__':
                     norm_pix_loss=False,
                 )
 
-        state_dict = torch.load("Z:/users/HadrienTulet/DL_pheno/data/outputs/trained_model_TempMAE_LFD_3d3b.pkl")
+        state_dict = torch.load(config['model']['checkpoint'])
 
         head = CustomHead(backbone, targSize=img_size, tileSize=tileSize, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
 
@@ -162,17 +160,17 @@ if __name__ == '__main__':
     """
 
     if model not in ["Prithvi", "DOFA"] :
-        N_chan = 9
+        tot_chan = NB_dates * N_chan
 
         model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
-        model_backbone.patch_embed.proj = nn.Conv2d(N_chan, 768,
+        model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
                     kernel_size=(14, 14), stride=(14, 14))
         model_backbone.head = nn.Identity()
 
         head = SegmHead(74, 2, 768, 4)    #SegmHead(112, 8, 768, 4)
         trained_model = MySegmentationModel(model_backbone, head)
 
-        d = torch.load("data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl")
+        d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
         d2 = OrderedDict([(k, v) for k, v in d.items()])
         trained_model.load_state_dict(d2, strict=False)
         trained_model.cuda()
@@ -181,23 +179,26 @@ if __name__ == '__main__':
 
 
     elif model=="DOFA" :
-        N_chan = 9
-        wavelengths = [0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
+        tot_chan = NB_dates * N_chan
+        wavelenghts = config['data']['wavelenghts']
+        if wavelengths is None:
+            wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
 
-        targSize = 224
+        targSize = config['model']["img_size"]    #224
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
-        head = SegmHead(112, 8, 768, 4)
+        num_classes = config['model']["num_classes"] + 1
+        head = SegmHead(112, 8, 768, num_classes)
 
-        checkpoint = torch.load("data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl")
+        checkpoint = torch.load(config['model']['checkpoint'])           #"data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl"
         #check_point['pos_embed'] = vit_model.pos_embed
         trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
         trained_model.load_state_dict(checkpoint, strict=True)
         trained_model.cuda()
 
 
-    mean = [0.485*255]*N_chan
-    std = [0.229*255]*N_chan
+    mean = [0.485*255]*tot_chan
+    std = [0.229*255]*tot_chan
 
     Nb_dates = 3
     band_indices = None #[1]
@@ -205,7 +206,7 @@ if __name__ == '__main__':
     end = len(dates_data_df) - int((Nb_dates-1)/2)
 
 
-    k=14     # Random date to serve as reference of BondingBox of study site
+    k=int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
     filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
     inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]))
@@ -214,17 +215,18 @@ if __name__ == '__main__':
     ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
     print(bb)
     print(ROI)
+
+    og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
+    og_img_meta = og_img.meta.copy()
+    og_img_meta['count'] = N_chan
+    og_img_meta['dtype'] = 'uint8'
+
     for k in range(start, end):  
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]))
         bb = inf_dataset.index.bounds
         roi = ROI
-
-        og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
-        og_img_meta = og_img.meta.copy()
-        og_img_meta['count'] = 3
-        og_img_meta['dtype'] = 'uint8'
 
         size = 74
         stride = 37
