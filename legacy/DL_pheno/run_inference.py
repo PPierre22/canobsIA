@@ -77,7 +77,7 @@ if __name__ == '__main__':
     dates_data_df = pd.DataFrame({'img':img_files})
 
 
-    if model = "Prithvi":
+    if model == "Prithvi":
         try:
             from Prithvi_run_inference import MaskedAutoencoderViT
         except ImportError as e:
@@ -286,7 +286,7 @@ if __name__ == '__main__':
                 try:
                     with torch.no_grad():
                         if model == "Prithvi":
-                            _, preds, _ = trained_model(images)F
+                            _, preds, _ = trained_model(images)
                         else:
                             preds = trained_model(images)
                         #preds = preds.argmax(1)
