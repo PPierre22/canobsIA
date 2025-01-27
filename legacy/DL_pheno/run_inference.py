@@ -28,8 +28,8 @@ import torchvision.transforms as T
 
 #local imports
 from utils_inference import *
-from Prithvi_run_inference import MaskedAutoencoderViT
-from DOFA.models_dwv import vit_base_patch16
+#from Prithvi_run_inference import MaskedAutoencoderViT
+#from DOFA.models_dwv import vit_base_patch16
 
 def load_config(file_path):
     with open(file_path, 'r') as file:
@@ -63,8 +63,13 @@ if __name__ == '__main__':
 
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
 
-    Nb_dates = config['data']['N_dates']
+    num_classes = config['model']["num_classes"] + 1            #4
     N_chan = config['data']['N_chan']
+    Nb_dates = config['data']['N_dates']
+    sep_dates = False
+    
+
+    sampler_type = config['inference']['sampler']
 
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
     img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions)]
@@ -72,26 +77,29 @@ if __name__ == '__main__':
 
 
     if model = "Prithvi":
+        try:
+            from Prithvi_run_inference import MaskedAutoencoderViT
+        except ImportError as e:
+            raise ImportError("Phrithvi repository is not installed. Please clone it from https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M into this repository.") from e
+
         band_indices = None
         targSize = 224
-        tileSize = 112
+        tile_size = 112
         mean = [0.485*255]*Nb_dates
         std = [0.229*255]*Nb_dates
+        sep_dates = True
 
         decoder_depth=8
         decoder_embed_dim=512
         decoder_num_heads=16
         depth=12
         embed_dim=768
-        img_size=targSize
-        in_chans=3  #len(band_indices) if band_indices is not None else 3
+        in_chans=N_chan  #len(band_indices) if band_indices is not None else 3
         num_frames=Nb_dates
         num_heads=12
         patch_size=16
         tubelet_size=1
 
-        weights = torch.tensor([0.0001, 0.15, 0.5249, 0.325])
-        num_classes = weights.shape[0]
 
 
         class CustomHead(nn.Module):
@@ -128,7 +136,7 @@ if __name__ == '__main__':
                 return loss, logits, mask
 
         backbone = MaskedAutoencoderViT(
-                    img_size=img_size,
+                    img_size=targSize,
                     patch_size=patch_size,
                     num_frames=num_frames,
                     tubelet_size=tubelet_size,
@@ -146,7 +154,7 @@ if __name__ == '__main__':
 
         state_dict = torch.load(config['model']['checkpoint'])
 
-        head = CustomHead(backbone, targSize=img_size, tileSize=tileSize, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        head = CustomHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
 
         trained_model = MySegmentationModel(backbone, head)
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
@@ -166,29 +174,33 @@ if __name__ == '__main__':
         model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
                     kernel_size=(14, 14), stride=(14, 14))
         model_backbone.head = nn.Identity()
-
-        head = SegmHead(74, 2, 768, 4)    #SegmHead(112, 8, 768, 4)
+        targSize = 518
+        tile_size = 74
+        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
         trained_model = MySegmentationModel(model_backbone, head)
 
         d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
         d2 = OrderedDict([(k, v) for k, v in d.items()])
         trained_model.load_state_dict(d2, strict=False)
-        trained_model.cuda()
-
-        targSize = 518
+        trained_model.cuda()       
 
 
     elif model=="DOFA" :
+        try:
+            from DOFA.models_dwv import vit_base_patch16
+        except ImportError as e:
+            raise ImportError("DOFA repository is not installed. Please clone it from https://github.com/zhu-xlab/DOFA.git into this repository.") from e
+
         tot_chan = NB_dates * N_chan
         wavelenghts = config['data']['wavelenghts']
         if wavelengths is None:
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
 
-        targSize = config['model']["img_size"]    #224
+        targSize = 224    #config['model']["img_size"]    #224
+        tile_size = 112
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
-        num_classes = config['model']["num_classes"] + 1
-        head = SegmHead(112, 8, 768, num_classes)
+        head = SegmHead(tile_size, 8, 768, num_classes)
 
         checkpoint = torch.load(config['model']['checkpoint'])           #"data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl"
         #check_point['pos_embed'] = vit_model.pos_embed
@@ -206,10 +218,10 @@ if __name__ == '__main__':
     end = len(dates_data_df) - int((Nb_dates-1)/2)
 
 
-    k=int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
+    k = int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
     filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
-    inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]))
+    inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
     bb = inf_dataset.index.bounds
     #ROI = BoundingBox(bb[0]+400, bb[1]-400, bb[2]+400, bb[3]-400, bb[4], bb[5])
     ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
@@ -218,22 +230,18 @@ if __name__ == '__main__':
 
     og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
     og_img_meta = og_img.meta.copy()
-    og_img_meta['count'] = N_chan
-    og_img_meta['dtype'] = 'uint8'
+
 
     for k in range(start, end):  
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
-        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]))
+        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
         bb = inf_dataset.index.bounds
         roi = ROI
 
-        size = 74
-        stride = 37
-        batch_size = 16
-        max_dim = 5 if model = "Prithvi" else 4
-
-        torch.manual_seed(10)
+        stride = config['inference']['stride']
+        batch_size = config['inference']['batch_size']
+        max_dim = 5 if model == "Prithvi" else 4
 
         selected_date = merged_df_full.columns[k+15]
         print("Date : ", selected_date)
@@ -244,7 +252,8 @@ if __name__ == '__main__':
         blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float16)
         count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.uint8)
 
-        sampler = GridGeoSampler(inf_dataset, size=size, stride = stride, roi=roi)
+        if sampler_type == "grid":
+            sampler = GridGeoSampler(inf_dataset, size=tile_size, stride = stride, roi=roi)
 
         dataloader = DataLoader(
                 inf_dataset, 
@@ -300,12 +309,12 @@ if __name__ == '__main__':
         blank_data = 255 * (blank_data - min) / (max-min)
         blank_data[:, count_canvas==0] = 255
 
-        og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
-        meta_og_img = og_img.meta.copy()
-        meta_og_img['count']=3
-        meta_og_img['dtype']='uint8'
-        new_meta, im_inf_red = fix_metadata(blank_data, meta_og_img)
-        im_inf_red = im_inf_red[[2, 0, 1], :, :]        #swap channels so that green=leaf, blue=leafless, red=flush
+        og_img_meta['count'] = config['model']["num_classes"]
+        og_img_meta['dtype'] = 'uint8'
+        new_meta, im_inf_red = fix_metadata(blank_data, og_img_meta)
+
+        if og_img_meta['count'] == 3 :
+            im_inf_red = im_inf_red[[2, 0, 1], :, :]        #swap channels so that green=leaf, blue=leafless, red=flush
         
         with rasterio.open(os.path.join(out_dir, f"{dates_data_df['img'][k][:8]}_pred_{model}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}.tif"), 'w', **new_meta) as dst:             #str(selected_date).replace("-", "")
             dst.write(im_inf_red)

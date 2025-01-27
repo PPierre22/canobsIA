@@ -16,8 +16,14 @@ model:
   num_classes: 3
   pretrained: true
 
+inference:
+  extent: null
+  stride: 56
+  sampler: "grid"
+  batch_size: 16
+
 training:
-  seed: 42
+  seed: 10
   batch_size: 64
   num_workers: 4
   optimizer: "adam"
@@ -30,7 +36,3 @@ scheduler:
   step_size: 10
   gamma: 0.1
 
-logging:
-  log_interval: 10
-  checkpoint_interval: 5
-  tensorboard: true

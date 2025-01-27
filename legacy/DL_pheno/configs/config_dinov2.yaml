@@ -18,9 +18,10 @@ inference:
   extent: null
   stride: 37
   sampler: "grid"
+  batch_size: 16
 
 training:
-  seed: 42
+  seed: 10
   weights: null
   batch_size: 64
   num_workers: 4
