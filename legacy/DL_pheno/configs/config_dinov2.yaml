@@ -15,7 +15,7 @@ model:
   pretrained: true
 
 inference:
-  extent: null
+  extent_file: null
   stride: 37
   sampler: "grid"
   batch_size: 16
@@ -24,14 +24,7 @@ training:
   seed: 10
   weights: null
   batch_size: 64
-  num_workers: 4
   optimizer: "adam"
   learning_rate: 0.001
-  weight_decay: 1e-4
   epochs: 50
-
-scheduler:
-  type: "step_lr"
-  step_size: 10
-  gamma: 0.1
 

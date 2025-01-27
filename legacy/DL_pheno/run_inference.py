@@ -63,6 +63,7 @@ if __name__ == '__main__':
 
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
 
+    extent_file = config['inference']['extent_file']         #"data/Paracou/extent_Paracou.tif"
     num_classes = config['model']["num_classes"] + 1            #4
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
@@ -217,15 +218,19 @@ if __name__ == '__main__':
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
 
+    if extent_file is None :
+        k = int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
+        filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
 
-    k = int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
-    filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-
-    inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
-    bb = inf_dataset.index.bounds
-    #ROI = BoundingBox(bb[0]+400, bb[1]-400, bb[2]+400, bb[3]-400, bb[4], bb[5])
-    ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
-    print(bb)
+        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
+        bb = inf_dataset.index.bounds
+        #ROI = BoundingBox(bb[0]+400, bb[1]-400, bb[2]+400, bb[3]-400, bb[4], bb[5])
+        ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
+        print(bb)
+    else:
+        src = src = gpd.read_file(extent_file)
+        bounds = src.bounds.iloc[0].tolist()
+        ROI = BoundingBox(bounds[0], bounds[2], bounds[1], bounds[3], 0.0, 9.223372036854776e+18)
     print(ROI)
 
     og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
@@ -281,7 +286,7 @@ if __name__ == '__main__':
                 try:
                     with torch.no_grad():
                         if model == "Prithvi":
-                            _, preds, _ = trained_model(images)
+                            _, preds, _ = trained_model(images)F
                         else:
                             preds = trained_model(images)
                         #preds = preds.argmax(1)
