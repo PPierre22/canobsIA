@@ -1,23 +1,22 @@
 data:
-  dataset: "CIFAR10"
   shp_path: "data/Paracou/230511_species_id_full_buffer25m.shp"
-  img_dir: "data/Paracou"
+  img_dir: "data/Bouamir"
   pheno_path: "data/Paracou/Synthese_Pheno_20230724.xlsx"
-  output_dir: "./results"
+  output_dir: "outputs/"
   N_chan: 3
   N_dates: 3
+  band_indices: null
   wavelengths: null
   
-
 model:
   img_size: 224
-  architecture: "dinov2"
-  checkpoint: null
+  architecture: "DOFA"
+  checkpoint: "data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl"
   num_classes: 3
   pretrained: true
 
 inference:
-  extent: null
+  extent_file: "C:/Users/U051-U219/Downloads/small_extent.gpkg"
   stride: 56
   sampler: "grid"
   batch_size: 16

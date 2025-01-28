@@ -49,9 +49,9 @@ if __name__ == '__main__':
     #os.chdir(DL_dir)
     torch.manual_seed(config['training']['seed'])
 
-    model = config['model']['architecture'] = 'dinov2'
+    model = config['model']['architecture']
 
-    assert model in ['dinov2', 'Pritvi', 'DOFA']
+    assert model in ['dinov2', 'Prithvi', 'DOFA']
     img_dir = config['data']['img_dir']     #"data/Paracou"
 
     if model == 'dinov2':
@@ -77,7 +77,9 @@ if __name__ == '__main__':
     img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions)]
     dates_data_df = pd.DataFrame({'img':img_files})
 
-
+    """
+    Inference
+    """
     if model == "Prithvi":
         try:
             from Prithvi_run_inference import MaskedAutoencoderViT
@@ -86,8 +88,7 @@ if __name__ == '__main__':
 
         targSize = 224
         tile_size = 112
-        mean = [0.485*255]*Nb_dates
-        std = [0.229*255]*Nb_dates
+        tot_chan = Nb_dates
         sep_dates = True
 
         decoder_depth=8
@@ -164,28 +165,6 @@ if __name__ == '__main__':
         trained_model.cuda()
 
 
-    """
-    Inference
-    """
-
-    if model not in ["Prithvi", "DOFA"] :
-        tot_chan = Nb_dates * N_chan
-
-        model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
-        model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
-                    kernel_size=(14, 14), stride=(14, 14))
-        model_backbone.head = nn.Identity()
-        targSize = 518
-        tile_size = 74
-        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
-        trained_model = MySegmentationModel(model_backbone, head)
-
-        d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
-        d2 = OrderedDict([(k, v) for k, v in d.items()])
-        trained_model.load_state_dict(d2, strict=False)
-        trained_model.cuda()       
-
-
     elif model=="DOFA" :
         try:
             from DOFA.models_dwv import vit_base_patch16
@@ -193,7 +172,7 @@ if __name__ == '__main__':
             raise ImportError("DOFA repository is not installed. Please clone it from https://github.com/zhu-xlab/DOFA.git into this repository.") from e
 
         tot_chan = Nb_dates * N_chan
-        wavelengths = config['data']['wavelenghts']
+        wavelengths = config['data']['wavelengths']
         if wavelengths is None:
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
 
@@ -209,6 +188,22 @@ if __name__ == '__main__':
         trained_model.load_state_dict(checkpoint, strict=True)
         trained_model.cuda()
 
+    elif model not in ["Prithvi", "DOFA"] :
+        tot_chan = Nb_dates * N_chan
+
+        model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
+        model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
+                    kernel_size=(14, 14), stride=(14, 14))
+        model_backbone.head = nn.Identity()
+        targSize = 518
+        tile_size = 74
+        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
+        trained_model = MySegmentationModel(model_backbone, head)
+
+        d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
+        d2 = OrderedDict([(k, v) for k, v in d.items()])
+        trained_model.load_state_dict(d2, strict=False)
+        trained_model.cuda()    
 
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan

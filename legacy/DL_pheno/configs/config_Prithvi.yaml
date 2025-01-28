@@ -16,7 +16,7 @@ model:
 
 inference:
   extent_file: "C:/Users/U051-U219/Downloads/small_extent.gpkg"
-  stride: 37
+  stride: 56
   sampler: "grid"
   batch_size: 16
 
