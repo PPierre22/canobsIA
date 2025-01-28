@@ -63,8 +63,9 @@ if __name__ == '__main__':
 
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
 
+    band_indices = config['data']['band_indices']
     extent_file = config['inference']['extent_file']         #"data/Paracou/extent_Paracou.tif"
-    num_classes = config['model']["num_classes"] + 1            #4
+    num_classes = config['model']["num_classes"] + 1            # +1 for background class
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
     sep_dates = False
@@ -83,7 +84,6 @@ if __name__ == '__main__':
         except ImportError as e:
             raise ImportError("Phrithvi repository is not installed. Please clone it from https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M into this repository.") from e
 
-        band_indices = None
         targSize = 224
         tile_size = 112
         mean = [0.485*255]*Nb_dates
@@ -153,7 +153,7 @@ if __name__ == '__main__':
                     norm_pix_loss=False,
                 )
 
-        state_dict = torch.load(config['model']['checkpoint'])
+        state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
 
         head = CustomHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
 
@@ -169,7 +169,7 @@ if __name__ == '__main__':
     """
 
     if model not in ["Prithvi", "DOFA"] :
-        tot_chan = NB_dates * N_chan
+        tot_chan = Nb_dates * N_chan
 
         model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
         model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
@@ -192,8 +192,8 @@ if __name__ == '__main__':
         except ImportError as e:
             raise ImportError("DOFA repository is not installed. Please clone it from https://github.com/zhu-xlab/DOFA.git into this repository.") from e
 
-        tot_chan = NB_dates * N_chan
-        wavelenghts = config['data']['wavelenghts']
+        tot_chan = Nb_dates * N_chan
+        wavelengths = config['data']['wavelenghts']
         if wavelengths is None:
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
 
@@ -214,21 +214,19 @@ if __name__ == '__main__':
     std = [0.229*255]*tot_chan
 
     Nb_dates = 3
-    band_indices = None #[1]
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
 
     if extent_file is None :
         k = int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
         bb = inf_dataset.index.bounds
-        #ROI = BoundingBox(bb[0]+400, bb[1]-400, bb[2]+400, bb[3]-400, bb[4], bb[5])
-        ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
+        ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
+        #ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
         print(bb)
     else:
-        src = src = gpd.read_file(extent_file)
+        src = gpd.read_file(extent_file)
         bounds = src.bounds.iloc[0].tolist()
         ROI = BoundingBox(bounds[0], bounds[2], bounds[1], bounds[3], 0.0, 9.223372036854776e+18)
     print(ROI)
@@ -248,8 +246,6 @@ if __name__ == '__main__':
         batch_size = config['inference']['batch_size']
         max_dim = 5 if model == "Prithvi" else 4
 
-        selected_date = merged_df_full.columns[k+15]
-        print("Date : ", selected_date)
         print(dates_data_df['img'][k])
         
         tf = og_img_meta['transform']
