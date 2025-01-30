@@ -47,7 +47,6 @@ if __name__ == '__main__':
 
     DL_dir = os.getcwd()
     #os.chdir(DL_dir)
-    torch.manual_seed(config['training']['seed'])
 
     model = config['model']['architecture']
 
