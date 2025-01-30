@@ -7,7 +7,6 @@ data:
   N_dates: 3
   band_indices: null
   
-  
 model:
   architecture: "dinov2"
   checkpoint: "data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
@@ -19,12 +18,3 @@ inference:
   stride: 37
   sampler: "grid"
   batch_size: 16
-
-training:
-  seed: 10
-  weights: null
-  batch_size: 64
-  optimizer: "adam"
-  learning_rate: 0.001
-  epochs: 50
-

@@ -9,17 +9,11 @@ data:
   
   
 model:
-  architecture: "Prithvi"
-  checkpoint: "data/outputs/trained_model_TempMAE_LFD_3d3b.pkl"
+  architecture: "dinov2"
+  checkpoint: "data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
   num_classes: 3
   pretrained: true
-
-inference:
-  extent_file: "C:/Users/U051-U219/Downloads/small_extent.gpkg"
-  stride: 56
-  sampler: "grid"
-  batch_size: 16
-
+  
 training:
   seed: 10
   weights: null

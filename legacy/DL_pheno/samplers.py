@@ -122,7 +122,9 @@ class RandomInsideRoiGeoSampler(GeoSampler):
         return self.length
 
 class MultipleGridGeoSampler(GeoSampler):
-
+    """
+    Returns a grid of Bounding Boxes over each specified ROI
+    """
     def __init__(
         self,
         dataset: GeoDataset,

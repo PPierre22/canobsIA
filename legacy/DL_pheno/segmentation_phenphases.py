@@ -17,7 +17,6 @@ import torchvision.transforms as T
 import timm
 import pickle
 from collections import OrderedDict
-from heapq import nsmallest
 from shapely import Polygon
 import rasterio
 import re
