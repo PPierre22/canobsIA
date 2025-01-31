@@ -77,10 +77,10 @@ if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
 
+
     """
     Chargement et gestion des données de Mbalmayo
     """
-    
     #change lat long to EPSG:32632
     crs_transformer = Transformer.from_crs("EPSG:4326", "EPSG:32632")
 
@@ -107,7 +107,7 @@ if __name__ == '__main__':
 
     dates = list(merged_df_full.columns[46:63])    #46:82
     img_globs = [f'Mbalmayo_{date}_Pheno_Mosa.tif' for date in dates]
-    mask_paths = [f"{img_glob.split('.')[0]}_mask_LDF.tif" for img_glob in img_globs]
+    mask_paths = [f"{img_glob.split('.')[0]}_mask.tif" for img_glob in img_globs]
 
     dates_data_df = pd.DataFrame({'dates':dates, 'img':img_globs, 'mask':mask_paths})
 
@@ -257,13 +257,8 @@ if __name__ == '__main__':
     else:
         targSize = 224
         tileSize = 112
-    batch_size = 5
+
     list_lab = []
-    
-    N_chan = len(band_indices)*Nb_dates
-    proportion_to_remove = 0.0
-    mean = [0.485*255]*N_chan
-    std = [0.229*255]*N_chan
 
     transform = AugmentationSequential(T.Resize((targSize, targSize)),
                                     T.Normalize(mean=mean, std=std),
@@ -309,7 +304,7 @@ if __name__ == '__main__':
         #Undersampling of leaf crows
         leaf_rows = sel_df[sel_df[date]=='L']
         sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
-        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * config['data']['leaf_prop_removed']), random_state=0) 
+        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * config['data']['leaf_prop_removed']), random_state=0)
         sel_df = sel_df.drop(rows_to_remove.index)
         sel_df.index = [k for k in range(len(sel_df))]
 
@@ -477,9 +472,7 @@ if __name__ == '__main__':
             x = self.projection(x)
             #print("x after linear : ", x.shape)
             x = x.permute(0, 2, 1)
-            #print("x after permute : ", x.shape)
             x = self.fold(x[:, :, 1:])    #we get rid off the cls_token
-            #print("x after fold : ", x.shape)
             return x
 
       #pretrained=False
@@ -525,13 +518,8 @@ if __name__ == '__main__':
     """
     Model training
     """
-    if not DOFA :
-        train_name = "LFD_both_sites_dinov2_3dates_green_norm"
-    else:
-        train_name = "LFD_both_sites_DOFA_3d3b"
-    model_out_path = os.path.join(outdir, f"trained_model_{train_name}.pkl")
-
-    weights = torch.tensor([0.0001, 0.15, 0.40, 0.4499])
+    train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
+    model_out_path = os.path.join(outdir, f"trained_model_{train_id}.pkl")
     print("weights : ", weights)
     loss_f = nn.CrossEntropyLoss(weight = weights.to(device))
 
@@ -558,9 +546,9 @@ if __name__ == '__main__':
     bboxes = res['bboxes']
     og_labels = res["gt"]
     torch.save(final_model.state_dict(), model_out_path)
-    with open(os.path.join(outdir, f"{train_name}_metrics.pkl"), "wb") as fp:
+    with open(os.path.join(outdir, f"training_{train_id}_metrics.pkl"), "wb") as fp:
         pickle.dump(metrics, fp)
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(training_losses), label = "Train loss")
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(val_losses), label = "Validation loss")
     plt.legend()
-    plt.savefig(os.path.join(outdir, f"training_loss_{train_name}.png"))
+    plt.savefig(os.path.join(outdir, f"training_loss_{train_id}.png"))

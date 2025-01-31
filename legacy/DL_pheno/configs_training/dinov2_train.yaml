@@ -16,6 +16,7 @@ model:
   pretrained: true
   
 training:
+  training_id: 0 
   batch_size: 64
   epochs: 50
   learning_rate: 0.001
