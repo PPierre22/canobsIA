@@ -27,18 +27,47 @@ from rasterio.features import rasterize
 import warnings
 warnings.filterwarnings("ignore")
 from DOFA.models_dwv import vit_base_patch16
-from utils_segm import ROIDataset, RoiGeoSampler, MultipleGridGeoSampler, RandomInsideRoiGeoSampler, polygon_to_bbox, do_train_cont, export_on_map, do_train_cont_classif, merge_tiles
+from samplers import RandomInsideRoiGeoSampler, RoiGeoSampler, MultipleGridGeoSampler
+from utils_segm import ROIDataset, polygon_to_bbox, do_train_cont, export_on_map, do_train_cont_classif, merge_tiles
 
-def do_segm_training(
-        img_dir = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", 
-        shp_path = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp",  #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp", 
-        pheno_labels_path = "Z:/users/HadrienTulet/DL_pheno/data/Mbalmayo/labeling_file_Mbalmayo.xlsx",   #"/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo/labeling_file_Mbalmayo.xlsx",
-        model_name = 'vit_base_patch14_dinov2',   #'vit_base_patch16_224_dino',
-        N_chan = 3, 
-        batch_size = 32, 
-        N_epochs = 50,
-        ):
+def load_config(file_path):
+    with open(file_path, 'r') as file:
+        config = yaml.safe_load(file)
+    return config
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--config', type=str, default = "config.yaml")
+args = parser.parse_args()
+
+
+if __name__ == '__main__':
+   
+    config = load_config(args.config)
+    torch.manual_seed(config['training']['seed'])
     
+    batch_size = 32 
+    N_epochs = 50
+
+    model = config['model']['architecture']
+
+    assert model in ['dinov2', 'Prithvi', 'DOFA']
+    img_dir = config['data']['img_dir']     #"data/Paracou"
+
+    if model == 'dinov2':
+        model_name = 'vit_base_patch14_dinov2'
+
+    shp_path = config['data']['shp_path']       #"data/Paracou/230511_species_id_full_buffer25m.shp"
+
+    pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
+
+    out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
+
+    band_indices = config['data']['band_indices']
+    num_classes = config['model']["num_classes"] + 1            # +1 for background class
+    N_chan = config['data']['N_chan']
+    Nb_dates = config['data']['N_dates']
+    sep_dates = False
+
     os.chdir(os.path.dirname(img_dir))
 
     # Create a folder where results will be stored
@@ -69,7 +98,7 @@ def do_segm_training(
     vector['geom_crowns'] = [Polygon([crs_transformer.transform(y, x) for x, y in poly.exterior.coords]) for poly in vector['geom_crowns']] 
     gdf = vector
 
-    pheno_df = pd.read_excel(pheno_labels_path, sheet_name = 'Sheet1')
+    pheno_df = pd.read_excel(pheno_path, sheet_name = 'Sheet1')
     df_cols = pheno_df.columns
     pheno_df.columns = list(df_cols[:9]) + [dt.replace('_', '')[4:] + dt.replace('_', '')[2:4] + dt.replace('_', '')[:2] for dt in df_cols[9:45]] + list(df_cols[45:])
     pheno_df = pheno_df.applymap(lambda x: x.replace(';', '') if type(x)==str else x)
@@ -98,7 +127,6 @@ def do_segm_training(
     torch.manual_seed(41)
 
     band_indices = [1]
-    Nb_dates = 3
     if not DOFA : 
         targSize = 518
         tileSize = 74
@@ -224,18 +252,17 @@ def do_segm_training(
         train_dataloaders.append(train_dataloader)
         test_dataloaders.append(test_dataloader)
     
-
     """
     Adding Paracou data
     """
     
     #img_dir_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou"
     #shp_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/230511_species_id_full_buffer25m.shp"
-    #pheno_labels_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/Synthese_Pheno_20230724.xlsx"
+    #pheno_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/Synthese_Pheno_20230724.xlsx"
 
     img_dir_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou"
     shp_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/230511_species_id_full_buffer25m.shp"
-    pheno_labels_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/Synthese_Pheno_20230724.xlsx"
+    pheno_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/Synthese_Pheno_20230724.xlsx"
 
     vector_Par = gpd.read_file(shp_path_Par)   
     for i in range(len(vector_Par)) :
@@ -245,7 +272,7 @@ def do_segm_training(
     vector_Par['geom_buff'] = [shapes for shapes in vector_Par.geometry]
     gdf_Par = vector_Par
 
-    pheno_df_Par = pd.read_excel(pheno_labels_path_Par, sheet_name = 'Series', skiprows=2)
+    pheno_df_Par = pd.read_excel(pheno_path_Par, sheet_name = 'Series', skiprows=2)
     pheno_df_Par.rename(columns={f'{pheno_df_Par.columns[2]}' : 'fid_1'}, inplace=True)
     df_cols = pheno_df_Par.columns
     pheno_df_Par.columns = list(df_cols[:12]) + [dt.date() for dt in df_cols[12:]]
