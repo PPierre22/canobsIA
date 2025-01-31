@@ -28,7 +28,7 @@ import warnings
 warnings.filterwarnings("ignore")
 from DOFA.models_dwv import vit_base_patch16
 from samplers import RandomInsideRoiGeoSampler, RoiGeoSampler, MultipleGridGeoSampler
-from utils_segmentation import polygon_to_bbox, do_train_cont
+from utils_segmentation import *
 
 def load_config(file_path):
     with open(file_path, 'r') as file:
@@ -141,41 +141,6 @@ if __name__ == '__main__':
         patch_size=16
         tubelet_size=1
 
-
-
-        class CustomHead(nn.Module):
-            def __init__(self, backbone, in_chans, targSize, tileSize, num_frames, tubelet_size, num_classes):
-                super().__init__()
-                self.num_classes = num_classes
-                self.backbone = backbone
-                self.tileSize = tileSize
-                self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)
-
-                self.linear2 = nn.Linear(targSize**2, tileSize**2)
-
-            def forward(self, x):
-                p = self.backbone.patch_embed.patch_size[0]
-                num_p = self.backbone.patch_embed.img_size[0] // p
-                tub = self.backbone.patch_embed.tubelet_size
-                x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)
-                x = self.linear1(x)
-                x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)
-                x = self.linear2(x)
-                x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
-                return x
-            
-        class MySegmentationModel(nn.Module):
-            def __init__(self, backbone, seg_head):
-                super().__init__()
-                self.backbone = backbone
-                self.segmentation_head = seg_head
-
-            def forward(self, x, mask_ratio=0.75):
-                loss, features, mask = self.backbone(x, mask_ratio)
-                logits = self.segmentation_head(features)
-
-                return loss, logits, mask
-
         backbone = MaskedAutoencoderViT(
                     img_size=targSize,
                     patch_size=patch_size,
@@ -195,9 +160,9 @@ if __name__ == '__main__':
 
         state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
 
-        head = CustomHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
 
-        trained_model = MySegmentationModel(backbone, head)
+        trained_model = PrithviSegmModel(backbone, head)
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
                     kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
         trained_model.load_state_dict(state_dict, strict=False)
