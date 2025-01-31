@@ -5,6 +5,7 @@ data:
   output_dir: "outputs/"
   N_chan: 3
   N_dates: 3
+  leaf_prop_removed: 0.9
   band_indices: null
   
   
@@ -15,10 +16,10 @@ model:
   pretrained: true
   
 training:
-  seed: 10
-  weights: null
   batch_size: 64
-  optimizer: "adam"
-  learning_rate: 0.001
   epochs: 50
-
+  learning_rate: 0.001
+  optimizer: "adam"
+  seed: 10
+  test_prop: 0.2
+  weights: null

@@ -27,7 +27,7 @@ import torch.nn as nn
 import torchvision.transforms as T
 
 #local imports
-from utils_inference import *
+from utils_segmentation import *
 #from Prithvi_run_inference import MaskedAutoencoderViT
 #from DOFA.models_dwv import vit_base_patch16
 

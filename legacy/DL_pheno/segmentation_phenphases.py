@@ -28,7 +28,7 @@ import warnings
 warnings.filterwarnings("ignore")
 from DOFA.models_dwv import vit_base_patch16
 from samplers import RandomInsideRoiGeoSampler, RoiGeoSampler, MultipleGridGeoSampler
-from utils_segm import ROIDataset, polygon_to_bbox, do_train_cont, export_on_map, do_train_cont_classif, merge_tiles
+from utils_segmentation import polygon_to_bbox, do_train_cont
 
 def load_config(file_path):
     with open(file_path, 'r') as file:
@@ -67,6 +67,8 @@ if __name__ == '__main__':
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
     sep_dates = False
+
+    test_prop = config['training']['test_prop']
 
     os.chdir(os.path.dirname(img_dir))
 
@@ -123,10 +125,138 @@ if __name__ == '__main__':
     """
     Création des datasest / dataloaders
     """
-    
-    torch.manual_seed(41)
+    if model == "Prithvi":
+        try:
+            from Prithvi_run_inference import MaskedAutoencoderViT
+        except ImportError as e:
+            raise ImportError("Phrithvi repository is not installed. Please clone it from https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M into this repository.") from e
 
-    band_indices = [1]
+        targSize = 224
+        tile_size = 112
+        tot_chan = Nb_dates
+        sep_dates = True
+
+        decoder_depth=8
+        decoder_embed_dim=512
+        decoder_num_heads=16
+        depth=12
+        embed_dim=768
+        in_chans=N_chan  #len(band_indices) if band_indices is not None else 3
+        num_frames=Nb_dates
+        num_heads=12
+        patch_size=16
+        tubelet_size=1
+
+
+
+        class CustomHead(nn.Module):
+            def __init__(self, backbone, in_chans, targSize, tileSize, num_frames, tubelet_size, num_classes):
+                super().__init__()
+                self.num_classes = num_classes
+                self.backbone = backbone
+                self.tileSize = tileSize
+                self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)
+
+                self.linear2 = nn.Linear(targSize**2, tileSize**2)
+
+            def forward(self, x):
+                p = self.backbone.patch_embed.patch_size[0]
+                num_p = self.backbone.patch_embed.img_size[0] // p
+                tub = self.backbone.patch_embed.tubelet_size
+                x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)
+                x = self.linear1(x)
+                x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)
+                x = self.linear2(x)
+                x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
+                return x
+            
+        class MySegmentationModel(nn.Module):
+            def __init__(self, backbone, seg_head):
+                super().__init__()
+                self.backbone = backbone
+                self.segmentation_head = seg_head
+
+            def forward(self, x, mask_ratio=0.75):
+                loss, features, mask = self.backbone(x, mask_ratio)
+                logits = self.segmentation_head(features)
+
+                return loss, logits, mask
+
+        backbone = MaskedAutoencoderViT(
+                    img_size=targSize,
+                    patch_size=patch_size,
+                    num_frames=num_frames,
+                    tubelet_size=tubelet_size,
+                    in_chans=in_chans,
+                    embed_dim=embed_dim,
+                    depth=depth,
+                    num_heads=num_heads,
+                    decoder_embed_dim=decoder_embed_dim,
+                    decoder_depth=decoder_depth,
+                    decoder_num_heads=decoder_num_heads,
+                    mlp_ratio=4.0,
+                    norm_layer=functools.partial(torch.nn.LayerNorm, eps=1e-6),
+                    norm_pix_loss=False,
+                )
+
+        state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
+
+        head = CustomHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+
+        trained_model = MySegmentationModel(backbone, head)
+        trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
+                    kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
+        trained_model.load_state_dict(state_dict, strict=False)
+        trained_model.cuda()
+
+
+    elif model=="DOFA" :
+        try:
+            from DOFA.models_dwv import vit_base_patch16
+        except ImportError as e:
+            raise ImportError("DOFA repository is not installed. Please clone it from https://github.com/zhu-xlab/DOFA.git into this repository.") from e
+
+        tot_chan = Nb_dates * N_chan
+        wavelengths = config['data']['wavelengths']
+        if wavelengths is None:
+            wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
+
+        targSize = 224    #config['model']["img_size"]    #224
+        tile_size = 112
+
+        model_backbone = vit_base_patch16(global_pool=False, img_size=224)
+        head = SegmHead(tile_size, 8, 768, num_classes)
+
+        checkpoint = torch.load(config['model']['checkpoint'])           #"data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl"
+        #check_point['pos_embed'] = vit_model.pos_embed
+        trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
+        trained_model.load_state_dict(checkpoint, strict=True)
+        trained_model.cuda()
+
+    elif model not in ["Prithvi", "DOFA"] :
+        tot_chan = Nb_dates * N_chan
+
+        model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
+        model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
+                    kernel_size=(14, 14), stride=(14, 14))
+        model_backbone.head = nn.Identity()
+        targSize = 518
+        tile_size = 74
+        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
+        trained_model = MySegmentationModel(model_backbone, head)
+
+        d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
+        d2 = OrderedDict([(k, v) for k, v in d.items()])
+        trained_model.load_state_dict(d2, strict=False)
+        trained_model.cuda()    
+
+    mean = [0.485*255]*tot_chan
+    std = [0.229*255]*tot_chan
+
+    torch.manual_seed(config['training']['seed'])
+
+
+
     if not DOFA : 
         targSize = 518
         tileSize = 74
@@ -135,7 +265,7 @@ if __name__ == '__main__':
         tileSize = 112
     batch_size = 5
     list_lab = []
-    test_prop = 0.2
+    
     N_chan = len(band_indices)*Nb_dates
     proportion_to_remove = 0.0
     mean = [0.485*255]*N_chan
@@ -148,45 +278,6 @@ if __name__ == '__main__':
                                     data_keys=["image"])
     train_dataloaders = []
     test_dataloaders = []
-    
-    class MultiDateRGBDataset(RasterDataset):
-        is_image = True
-        #filename_regex=r"\d{8}_ORTHO_aligned_global\.tif"
-        #date_format = "%Y%m%d"
-        
-        def __init__(self, filepaths, band_indices=None, crs = None, res = None, transforms=None):
-
-            super().__init__(paths=filepaths, crs=crs, res=res, transforms=transforms)
-
-            self.paths = filepaths
-            self.datasets = [rasterio.open(fp) for fp in filepaths]
-            self.band_indices = band_indices if band_indices is not None else None
-
-
-        def __getitem__(self, query):
-
-            #sample = super().__getitem__(query)
-
-            tiles = []
-            for path in self.paths:
-                tile = self._merge_files([path], query, self.band_indexes)
-                if self.band_indices is not None : 
-                    tile = tile[self.band_indices, :, :]
-                tiles.append(tile)
-            sample = {"crs": self.crs, "bbox": query}
-            tiles = np.stack(tiles, axis=0)  # Shape: (num_dates, num_bands, tile_size, tile_size)
-            shp = tiles.shape
-            tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
-
-            #print([tile.shape for tile in tiles])
-
-            sample["image"] = torch.tensor(tiles).to(self.dtype)
-
-            if self.transforms is not None:
-                sample = self.transforms(sample)
-            
-            return sample
-
 
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
@@ -224,12 +315,12 @@ if __name__ == '__main__':
         #Undersampling of leaf crows
         leaf_rows = sel_df[sel_df[date]=='L']
         sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
-        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * proportion_to_remove), random_state=0) 
+        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * config['data']['leaf_prop_removed']), random_state=0) 
         sel_df = sel_df.drop(rows_to_remove.index)
         sel_df.index = [k for k in range(len(sel_df))]
 
             
-        img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices)
+        img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, sep_dates=sep_dates)
 
         class CustomMaskDataset(RasterDataset):
             filename_glob=os.path.basename(mask_path)
@@ -333,7 +424,7 @@ if __name__ == '__main__':
         sel_df.index = [k for k in range(len(sel_df))]
         list_lab += list(sel_df[date])
             
-        img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices)
+        img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, sep_dates=sep_dates)
 
         class CustomMaskDataset(RasterDataset):
             filename_glob=os.path.basename(mask_path)
@@ -479,90 +570,3 @@ if __name__ == '__main__':
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(val_losses), label = "Validation loss")
     plt.legend()
     plt.savefig(os.path.join(outdir, f"training_loss_{train_name}.png"))
-
-
-def inference(img_dir, img_glob, out_path, model, targSize = 224, batch_size = 32, N_chan = 3):           #ONE IMG AT A TIME
-
-    mean = [0.485*255]*N_chan
-    std = [0.229*255]*N_chan
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model.to(device)
-
-    class CustomDataset(RasterDataset):
-        filename_glob = img_glob
-
-    inf_dataset = CustomDataset(img_dir, transforms = AugmentationSequential(T.Resize((targSize, targSize)), data_keys=["image"]))
-    inf_dataset.filename_glob = img_glob
-    bb = inf_dataset.index.bounds
-    print(bb)
-    #roi = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
-    #roi = merged_df_full.loc[merged_df_full[selected_date].isin(['D'])].dropna(subset=[selected_date])['bboxes'])
-
-    torch.manual_seed(42)
-
-    #sampler = RoiGeoSampler(dataset, rois = roi)
-    #sampler = MultipleGridGeoSampler(inf_dataset, size=112, stride=112, roi_bounds = roi)
-    #sampler = RandomInsideRoiGeoSampler(dataset, size = targSize, length=10, rois=roi)
-    sampler = GridGeoSampler(inf_dataset, size = targSize, stride = targSize)
-
-    dataloader = DataLoader(
-            inf_dataset, 
-            sampler=sampler, 
-            collate_fn=stack_samples, 
-            shuffle=False, 
-            batch_size = batch_size)
-
-    N = len(dataloader)
-    
-    bboxes = []
-    labels = []
-    classes = []
-    i=0
-    for batch in dataloader:
-        print(f"{i/N:.2%}", end="\r")
-
-        images = batch['image']
-
-        norm = T.Normalize(mean=mean, std=std)
-        images = norm(images)
-        if len(images.shape) > 4: # transforms can create a false dim ?
-            images = images.squeeze(1)
-        batch_bboxes = batch['bbox']
-        #print(list(batch_bboxes[0]))
-        images = images.type(torch.float32)
-        images = torch.nan_to_num(images, nan=0)
-        images = images.to(device)
-        
-        do_forward = True
-        
-        if do_forward:
-            bboxes.extend(batch_bboxes)
-
-            with torch.no_grad():
-                preds = model(images).argmax(1)
-                label = preds.detach().cpu().numpy()
-                label = label.astype('int8')
-                labels.extend(label)
-                
-                for lab in label:
-                    classes.append(np.argmax(np.bincount(lab.flatten())))
-
-                del label
-                del batch_bboxes
-
-        i+=1
-    
-    map_preds, map_bboxes, map_classes = labels, bboxes, classes
-
-    og_img = rasterio.open(os.path.join(img_dir, img_glob))
-    meta_og_img = og_img.meta.copy()
-    meta_og_img['count']=1
-
-    merged_raster = merge_tiles(map_preds, map_bboxes, meta_og_img)
-    #output_path = 'merged_raster.tif'
-    with rasterio.open(out_path, 'w', **meta_og_img) as dst:
-        dst.write(merged_raster, 1)
-
-do_segm_training()
-
-#inference("/lus/work/CT1/cin4566/htulet/data_DL/Mbalmayo", "20210726_ORTHO_aligned_global.tif", "/lus/work/CT1/cin4566/htulet/pheno_DL_raster_outputs/merged_raster_20210726_ORTHO.tif")
