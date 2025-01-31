@@ -9,7 +9,7 @@ from einops import rearrange
 import rasterio
 
 """
-General utils
+Datasets and model architectures
 """
 class MultiDateRGBDataset(RasterDataset):
     is_image = True
@@ -77,7 +77,42 @@ class SegmHead(nn.Module):
         x = self.fold(x[:, :, 1:])    #we get rid of the cls_token
         return x
 
+class PrithviHead(nn.Module):
+    def __init__(self, backbone, in_chans, targSize, tileSize, num_frames, tubelet_size, num_classes):
+        super().__init__()
+        self.num_classes = num_classes
+        self.backbone = backbone
+        self.tileSize = tileSize
+        self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)
 
+        self.linear2 = nn.Linear(targSize**2, tileSize**2)
+
+    def forward(self, x):
+        p = self.backbone.patch_embed.patch_size[0]
+        num_p = self.backbone.patch_embed.img_size[0] // p
+        tub = self.backbone.patch_embed.tubelet_size
+        x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)
+        x = self.linear1(x)
+        x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)
+        x = self.linear2(x)
+        x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
+        return x
+    
+class PrithviSegmModel(nn.Module):
+    def __init__(self, backbone, seg_head):
+        super().__init__()
+        self.backbone = backbone
+        self.segmentation_head = seg_head
+
+    def forward(self, x, mask_ratio=0.75):
+        loss, features, mask = self.backbone(x, mask_ratio)
+        logits = self.segmentation_head(features)
+
+        return loss, logits, mask
+
+"""
+General utils
+"""
 def intersects_with_img(roi, file_list):
     res = False
     for file in file_list:
