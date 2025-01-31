@@ -8,3 +8,4 @@ outputs/*
 segmentation_phenophases.ipynb
 DOFA/*
 __pycache__/*
+data_prep.py

@@ -9,7 +9,7 @@ data:
   
 model:
   architecture: "Prithvi"
-  checkpoint: "data/outputs/trained_model_TempMAE_LFD_3d3b.pkl"
+  checkpoint: "pretrained_mod/Prithvi_100M.pt"
   num_classes: 3
   pretrained: true
 

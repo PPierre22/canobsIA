@@ -44,9 +44,6 @@ if __name__ == '__main__':
    
     config = load_config(args.config)
     torch.manual_seed(config['training']['seed'])
-    
-    batch_size = 32 
-    N_epochs = 50
 
     model = config['model']['architecture']
 
@@ -70,6 +67,9 @@ if __name__ == '__main__':
     Nb_dates = config['data']['N_dates']
     sep_dates = False
 
+    N_epochs = config['training']['epochs']
+    batch_size = config['training']['batch_size']
+    pretrained = config['model']['pretrained']
     test_prop = config['training']['test_prop']
 
     os.chdir(os.path.dirname(img_dir))
@@ -158,14 +158,16 @@ if __name__ == '__main__':
                     norm_pix_loss=False,
                 )
 
-        state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
+        
 
         head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
 
         trained_model = PrithviSegmModel(backbone, head)
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
                     kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
-        trained_model.load_state_dict(state_dict, strict=False)
+        if pretrained:
+            state_dict = torch.load(config['model']['checkpoint'])        
+            trained_model.load_state_dict(state_dict, strict=False)
         trained_model.cuda()
 
 
@@ -195,7 +197,7 @@ if __name__ == '__main__':
     elif model not in ["Prithvi", "DOFA"] :
         tot_chan = Nb_dates * N_chan
 
-        model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=False)           #'vit_base_patch16_224.dino'
+        model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=pretrained)           #'vit_base_patch16_224.dino'
         model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
                     kernel_size=(14, 14), stride=(14, 14))
         model_backbone.head = nn.Identity()
@@ -212,16 +214,8 @@ if __name__ == '__main__':
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
 
+
     torch.manual_seed(config['training']['seed'])
-
-
-
-    if not DOFA : 
-        targSize = 518
-        tileSize = 74
-    else:
-        targSize = 224
-        tileSize = 112
 
     list_lab = []
 
@@ -272,110 +266,6 @@ if __name__ == '__main__':
         rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * config['data']['leaf_prop_removed']), random_state=0)
         sel_df = sel_df.drop(rows_to_remove.index)
         sel_df.index = [k for k in range(len(sel_df))]
-
-            
-        img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, sep_dates=sep_dates)
-
-        class CustomMaskDataset(RasterDataset):
-            filename_glob=os.path.basename(mask_path)
-            is_image = False
-
-        mask_dataset = CustomMaskDataset(os.path.dirname(mask_path))
-        dataset = img_dataset & mask_dataset
-        
-        dataset.transforms = transform
-
-        train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])
-        #train_sampler = RandomGeoSampler(dataset, size=tileSize, length=len(sel_df))
-        #test_sampler = RandomGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4))
-
-        train_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=train_sampler, collate_fn=stack_samples, shuffle=False)
-        test_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=test_sampler, collate_fn=stack_samples, shuffle=False)
-
-        train_dataloaders.append(train_dataloader)
-        test_dataloaders.append(test_dataloader)
-    
-    """
-    Adding Paracou data
-    """
-    
-    #img_dir_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou"
-    #shp_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/230511_species_id_full_buffer25m.shp"
-    #pheno_path_Par = "/lus/work/CT1/cin4566/htulet/data_DL/Paracou/Synthese_Pheno_20230724.xlsx"
-
-    img_dir_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou"
-    shp_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/230511_species_id_full_buffer25m.shp"
-    pheno_path_Par = "Z:/users/HadrienTulet/DL_pheno/data/Paracou/Synthese_Pheno_20230724.xlsx"
-
-    vector_Par = gpd.read_file(shp_path_Par)   
-    for i in range(len(vector_Par)) :
-        if vector_Par['geometry'][i].geom_type == 'MultiPolygon':
-            vector_Par['geometry'][i] = vector_Par['geometry'][i].geoms[0]
-    vector_Par['geom_crowns'] = [Polygon(shapes[0]) for shapes in vector_Par.geometry.interiors]
-    vector_Par['geom_buff'] = [shapes for shapes in vector_Par.geometry]
-    gdf_Par = vector_Par
-
-    pheno_df_Par = pd.read_excel(pheno_path_Par, sheet_name = 'Series', skiprows=2)
-    pheno_df_Par.rename(columns={f'{pheno_df_Par.columns[2]}' : 'fid_1'}, inplace=True)
-    df_cols = pheno_df_Par.columns
-    pheno_df_Par.columns = list(df_cols[:12]) + [dt.date() for dt in df_cols[12:]]
-    pheno_df_Par = pheno_df_Par.applymap(lambda x: x.replace(';', '') if type(x)==str else x)
-    merged_df_Par = pd.merge(gdf_Par, pheno_df_Par, how = 'inner', on = 'fid_1')
-    merged_df_Par['bboxes'] = [polygon_to_bbox(geom) for geom in merged_df_Par['geom_crowns']]
-    #merged_df_Par['bboxes2'] = [polygon_to_bbox(geom) for geom in merged_df_Par['geom_buff']]
-
-    dates_Par = list(merged_df_Par.columns[15:80])
-    img_globs_Par = [f"{str(date).replace('-', '')}_ORTHO_aligned_global.tif" for date in dates_Par]
-    mask_paths_Par = [f"{img_glob.split('.')[0]}_mask_LDF.tif" for img_glob in img_globs_Par]
-
-    dates_data_df_Par = pd.DataFrame({'dates':dates_Par, 'img':img_globs_Par, 'mask':mask_paths_Par})
-    dates_data_df_Par = dates_data_df_Par[~dates_data_df_Par['dates'].isin([datetime.date(2021,5,17), datetime.date(2022,7,17)])]
-    dates_data_df_Par.index = [i for i in range(len(dates_data_df_Par))]
-
-    lab_to_val = dict({'L':1, 'D':2, 'F':3})
-
-
-    start = int(Nb_dates/2)
-    end = len(dates_data_df_Par) - int((Nb_dates-1)/2)
-    for k in range(start, end):   
-        
-        filepaths = [os.path.join(img_dir_Par, dates_data_df_Par['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-
-        date = dates_data_df_Par['dates'][k]
-        print(date)
-
-        sel_df = merged_df_Par.loc[merged_df_Par[date].isin(['L', 'D', 'F'])]
-        #sel_df = sel_df.replace('D', 1).replace('L', 0)
-        sel_df = sel_df[['geometry', 'bboxes', 'geom_crowns', date]]
-
-        mask_path = os.path.join(img_dir_Par, dates_data_df_Par['mask'][k])
-
-        if not os.path.exists(mask_path):
-            raster = rasterio.open(os.path.join(img_dir_Par, dates_data_df_Par['img'][0]))      
-            masks = np.zeros((raster.height, raster.width), dtype=np.uint8)
-            print("len df : ", len(sel_df))
-            for j in range(len(sel_df)):
-                if j%10==0:
-                    print(j)
-                label = list(sel_df[date])[j]
-                mask = rasterize(sel_df.iloc[[j]]['geom_crowns'], out_shape = raster.shape, transform = raster.transform, default_value=lab_to_val[label])
-                masks = np.maximum(masks, mask.astype(np.uint8))
-
-            meta = raster.meta.copy()
-            meta['count'] = 1
-
-            with rasterio.open(mask_path, 'w', **meta) as dst:
-                dst.write(masks, 1)
-                dst.close()
-
-        #Undersampling of leaf crows
-        leaf_rows = sel_df[sel_df[date]=='L']
-        sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
-        rows_to_remove = leaf_rows.sample(n = int(len(leaf_rows) * proportion_to_remove), random_state=0) 
-        sel_df = sel_df.drop(rows_to_remove.index)
-        sel_df.index = [k for k in range(len(sel_df))]
         list_lab += list(sel_df[date])
             
         img_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, sep_dates=sep_dates)
@@ -390,10 +280,10 @@ if __name__ == '__main__':
         dataset.transforms = transform
 
         train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tileSize, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])
-        #train_sampler = RandomGeoSampler(dataset, size=tileSize, length=len(sel_df))
-        #test_sampler = RandomGeoSampler(dataset, size=tileSize, length=int(len(sel_df)/4))
+        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
+        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])
+        #train_sampler = RandomGeoSampler(dataset, size=tile_size, length=len(sel_df))
+        #test_sampler = RandomGeoSampler(dataset, size=tile_size, length=int(len(sel_df)/4))
 
         train_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=train_sampler, collate_fn=stack_samples, shuffle=False)
         test_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=test_sampler, collate_fn=stack_samples, shuffle=False)
@@ -402,62 +292,22 @@ if __name__ == '__main__':
         test_dataloaders.append(test_dataloader)
     
     print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
-
+    
     """
     Model definition
     """
-    class MySegmentationModel(nn.Module):
-        def __init__(self, transformer_backbone, seg_head, DOFA = False, wavelengths = None):
-            super(MySegmentationModel, self).__init__()
-            self.transformer_backbone = transformer_backbone
-            self.segmentation_head = seg_head
-            self.DOFA = DOFA
-            self.wavelengths = wavelengths
-            
-        def forward(self, x):
-            if self.DOFA:
-                features = self.transformer_backbone.forward_features(x, wave_list=self.wavelengths)
-            else:
-                features = self.transformer_backbone.forward_features(x)
-            output = self.segmentation_head(features)
-            
-            return output
-        
-
-    class SegmHead(nn.Module):
-        def __init__(self, image_size, patch_size, embed_size, output_dims):
-            super().__init__()
-            self.patch_size = patch_size
-            self.output_dims = output_dims
-            self.projection = nn.Linear(embed_size, patch_size * patch_size * output_dims)
-            self.fold = nn.Fold(output_size=(image_size, image_size), kernel_size=patch_size, stride=patch_size)
-        
-        def forward(self, x):
-            #print("x bef : ", x.shape)
-            x = self.projection(x)
-            #print("x after linear : ", x.shape)
-            x = x.permute(0, 2, 1)
-            x = self.fold(x[:, :, 1:])    #we get rid off the cls_token
-            return x
-
-      #pretrained=False
-    #model = timm.create_model('vit_base_patch14_dinov2', pretrained=True, num_classes=2)
-    #d = torch.load("/lus/work/CT1/cin4566/htulet/data_DL/pretrained_mod/dino_vitbase16_pretrain.pth")
-    #d = torch.load("Z:/users/HadrienTulet/DL_pheno/data/outputs/trained_model_LFD_both_sites_dinov2.pkl")
-    #d2 = OrderedDict([(k[9:], v) for k, v in d.items() if ('backbone' in k)])
-    #model_backbone.load_state_dict(d, strict=False)
-    
     if not DOFA:
-        model_backbone = timm.create_model(model_name, pretrained=True)
+        model_backbone = timm.create_model(model_name, pretrained=pretrained)
         model_backbone.patch_embed.proj = nn.Conv2d(N_chan, 768,
                     kernel_size=(14, 14), stride=(14, 14))              #kernel_size=(16, 16), stride=(16, 16)
         model_backbone.head = nn.Identity()
 
     else:
-        check_point = torch.load('../DOFA/checkpoints/DOFA_ViT_base_e100.pth')
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
         #check_point['pos_embed'] = vit_model.pos_embed
-        model_backbone.load_state_dict(check_point, strict=False)
+        if pretrained:
+            check_point = torch.load(config['model']['checkpoint'])
+            model_backbone.load_state_dict(check_point, strict=False)
         # missing_keys=['fc_norm.weight', 'fc_norm.bias', 'head.weight', 'head.bias'], unexpected_keys=['mask_token', 'norm.weight', 'norm.bias', 'projector.weight', 'projector.bias']
 
     freeze_backbone=True
@@ -491,7 +341,6 @@ if __name__ == '__main__':
     training_losses = []
     val_losses = []
     metrics = []
-    N_epochs = 50
 
     for i in range(N_epochs):
         print(f"\nEpoch {i+1}")

@@ -11,7 +11,7 @@ data:
 model:
   img_size: 224
   architecture: "DOFA"
-  checkpoint: "data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl"
+  checkpoint: ""../DOFA/checkpoints/DOFA_ViT_base_e100.pth"
   num_classes: 3
   pretrained: true
 
