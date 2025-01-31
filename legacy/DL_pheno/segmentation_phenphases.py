@@ -61,6 +61,8 @@ if __name__ == '__main__':
     pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
 
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
+        if not os.path.exists(outdir):
+        os.mkdir(outdir)
 
     band_indices = config['data']['band_indices']
     num_classes = config['model']["num_classes"] + 1            # +1 for background class
@@ -71,17 +73,9 @@ if __name__ == '__main__':
     test_prop = config['training']['test_prop']
 
     os.chdir(os.path.dirname(img_dir))
-
-    # Create a folder where results will be stored
-    outdir = os.path.join(os.path.dirname(img_dir), 'outputs')
-    if not os.path.exists(outdir):
-        os.mkdir(outdir)
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
-
-    DOFA = True
-    wavelengths = [0.665, 0.56, 0.49]
 
     """
     Chargement et gestion des données de Mbalmayo
