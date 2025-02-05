@@ -71,6 +71,7 @@ if __name__ == '__main__':
     batch_size = config['training']['batch_size']
     pretrained = config['model']['pretrained']
     test_prop = config['training']['test_prop']
+    freeze_backbone = config['training']['freeze_backbone']
 
     os.chdir(os.path.dirname(img_dir))
     
@@ -158,17 +159,26 @@ if __name__ == '__main__':
                     norm_pix_loss=False,
                 )
 
-        
+        state_dict = torch.load(config['model']['checkpoint'])  #"/Prithvi_100M.pt"
+        del state_dict["pos_embed"]
+        del state_dict["decoder_pos_embed"]
+        del state_dict['patch_embed.proj.weight']
+        del state_dict['patch_embed.proj.bias']
+        del state_dict["decoder_pred.weight"]
+        del state_dict["decoder_pred.bias"]
+        backbone.load_state_dict(state_dict, strict=False)
+        backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
+            kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
+        if freeze_backbone:
+            for name, param in backbone.named_parameters():
+                param.requires_grad = False
 
         head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        for name, param in head.named_parameters():
+            param.requires_grad = True
 
         trained_model = PrithviSegmModel(backbone, head)
-        trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
-                    kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
-        if pretrained:
-            state_dict = torch.load(config['model']['checkpoint'])        
-            trained_model.load_state_dict(state_dict, strict=False)
-        trained_model.cuda()
+        trained_model.to(device)
 
 
     elif model=="DOFA" :
@@ -186,34 +196,51 @@ if __name__ == '__main__':
         tile_size = 112
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
-        head = SegmHead(tile_size, 8, 768, num_classes)
+        state_dict = torch.load(config['model']['checkpoint'])           #"DOFA/checkpoints/DOFA_ViT_base_e100.pth"
+        model_backbone.load_state_dict(state_dict, strict=False)
 
-        checkpoint = torch.load(config['model']['checkpoint'])           #"data/outputs/trained_model_LFD_both_sites_DOFA_3d3b.pkl"
+        if freeze_backbone:
+            for name, param in model_backbone.named_parameters():
+                param.requires_grad = False
+
+        head = SegmHead(tile_size, 8, 768, num_classes)
+        for name, param in head.named_parameters():
+            param.requires_grad = True
+    
         #check_point['pos_embed'] = vit_model.pos_embed
         trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
         trained_model.load_state_dict(checkpoint, strict=True)
-        trained_model.cuda()
+        trained_model.to(device)
 
     elif model not in ["Prithvi", "DOFA"] :
         tot_chan = Nb_dates * N_chan
+        targSize = 518
+        tile_size = 74
 
         model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=pretrained)           #'vit_base_patch16_224.dino'
         model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
                     kernel_size=(14, 14), stride=(14, 14))
         model_backbone.head = nn.Identity()
-        targSize = 518
-        tile_size = 74
-        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
-        trained_model = MySegmentationModel(model_backbone, head)
 
         d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
         d2 = OrderedDict([(k, v) for k, v in d.items()])
-        trained_model.load_state_dict(d2, strict=False)
-        trained_model.cuda()    
+        model_backbone.load_state_dict(d2, strict=False)
+
+        if freeze_backbone:
+            for name, param in model_backbone.named_parameters():
+                param.requires_grad = False
+
+        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
+        for name, param in head.named_parameters():
+            param.requires_grad = True
+        trained_model = MySegmentationModel(model_backbone, head)
+
+
+        trained_model.to(device)   
+
 
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
-
 
     torch.manual_seed(config['training']['seed'])
 
@@ -296,43 +323,6 @@ if __name__ == '__main__':
     
     print("Class repartition : ", [(i, list_lab.count(i)) for i in np.unique(list_lab)])
     
-    """
-    Model definition
-    """
-    if not DOFA:
-        model_backbone = timm.create_model(model_name, pretrained=pretrained)
-        model_backbone.patch_embed.proj = nn.Conv2d(N_chan, 768,
-                    kernel_size=(14, 14), stride=(14, 14))              #kernel_size=(16, 16), stride=(16, 16)
-        model_backbone.head = nn.Identity()
-
-    else:
-        model_backbone = vit_base_patch16(global_pool=False, img_size=224)
-        #check_point['pos_embed'] = vit_model.pos_embed
-        if pretrained:
-            check_point = torch.load(config['model']['checkpoint'])
-            model_backbone.load_state_dict(check_point, strict=False)
-        # missing_keys=['fc_norm.weight', 'fc_norm.bias', 'head.weight', 'head.bias'], unexpected_keys=['mask_token', 'norm.weight', 'norm.bias', 'projector.weight', 'projector.bias']
-
-    freeze_backbone=True
-    if freeze_backbone:
-        for name, param in model_backbone.named_parameters():
-            param.requires_grad = name[:4]=="head"
-                
-
-    if not DOFA:
-        head = SegmHead(74, 2, 768, 4)  #SegmHead(112, 8, 768, 4) 
-        for name, param in head.named_parameters():
-            param.requires_grad = True
-        model = MySegmentationModel(model_backbone, head)
-
-    else:
-        head = SegmHead(112, 8, 768, 4) 
-        for name, param in head.named_parameters():
-            param.requires_grad = True
-        model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
-
-    model.to(device)
-
     """
     Model training
     """

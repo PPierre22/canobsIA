@@ -24,4 +24,5 @@ training:
   seed: 10
   test_prop: 0.2
   N_entries: 10000
+  freeze_backbone: false
   weights: null
