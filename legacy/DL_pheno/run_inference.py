@@ -71,7 +71,8 @@ if __name__ == '__main__':
     Nb_dates = config['data']['N_dates']
     sep_dates = False
     
-
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    
     sampler_type = config['inference']['sampler']
 
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
@@ -128,7 +129,7 @@ if __name__ == '__main__':
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
                     kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
         trained_model.load_state_dict(state_dict, strict=False)
-        trained_model.cuda()
+        trained_model.to(device)
 
 
     elif model=="DOFA" :
@@ -152,7 +153,7 @@ if __name__ == '__main__':
         #check_point['pos_embed'] = vit_model.pos_embed
         trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
         trained_model.load_state_dict(checkpoint, strict=True)
-        trained_model.cuda()
+        trained_model.to(device)
 
     elif model not in ["Prithvi", "DOFA"] :
         tot_chan = Nb_dates * N_chan
@@ -169,7 +170,7 @@ if __name__ == '__main__':
         d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
         d2 = OrderedDict([(k, v) for k, v in d.items()])
         trained_model.load_state_dict(d2, strict=False)
-        trained_model.cuda()    
+        trained_model.to(device)   
 
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
@@ -234,7 +235,7 @@ if __name__ == '__main__':
             batch_bboxes = batch['bbox']
             images = images.type(torch.float32)
             images = torch.nan_to_num(images, nan=0)
-            images = images.cuda()
+            images = images.to(device)
             
             do_forward = True
             
