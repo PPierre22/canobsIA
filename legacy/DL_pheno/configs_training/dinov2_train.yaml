@@ -23,4 +23,5 @@ training:
   optimizer: "adam"
   seed: 10
   test_prop: 0.2
+  N_entries: 10000
   weights: null

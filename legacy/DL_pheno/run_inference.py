@@ -174,7 +174,6 @@ if __name__ == '__main__':
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
 
-    Nb_dates = 3
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
 

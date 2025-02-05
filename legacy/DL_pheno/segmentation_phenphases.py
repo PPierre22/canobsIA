@@ -232,7 +232,7 @@ if __name__ == '__main__':
     for k in range(start, end):   
         
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-        print(filepaths)
+        print("filepaths : ", filepaths)
         date = dates_data_df['dates'][k]
         print(date)
 
@@ -242,13 +242,12 @@ if __name__ == '__main__':
 
         mask_path = os.path.join(img_dir, dates_data_df['mask'][k])
 
+        # Creates masks if they do not already exist
         if not os.path.exists(mask_path):
             raster = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))      
             masks = np.zeros((raster.height, raster.width), dtype=np.uint8)
             print("len df : ", len(sel_df))
             for j in range(len(sel_df)):
-                if j%10==0:
-                    print(j)
                 label = list(sel_df[date])[j]
                 mask = rasterize(sel_df.iloc[[j]]['geom_crowns'], out_shape = raster.shape, transform = raster.transform, default_value=lab_to_val[label])
                 masks = np.maximum(masks, mask.astype(np.uint8))
@@ -279,9 +278,13 @@ if __name__ == '__main__':
         
         dataset.transforms = transform
 
+        N_entries = config['training']['N_entries']
+        if N_entries is None:
+            N_entries = 1.25*len(sel_df)
+
         train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
-        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
-        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])
+        train_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(N_entries*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
+        test_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(N_entries*test_prop), rois = sel_df['bboxes'][test_indexes])
         #train_sampler = RandomGeoSampler(dataset, size=tile_size, length=len(sel_df))
         #test_sampler = RandomGeoSampler(dataset, size=tile_size, length=int(len(sel_df)/4))
 
