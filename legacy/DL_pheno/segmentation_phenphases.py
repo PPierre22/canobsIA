@@ -328,8 +328,10 @@ if __name__ == '__main__':
     """
     train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
     model_out_path = os.path.join(outdir, f"trained_model_{train_id}.pkl")
+
+    weights = config['training']['weights']
     print("weights : ", weights)
-    loss_f = nn.CrossEntropyLoss(weight = weights.to(device))
+    loss_f = nn.CrossEntropyLoss(weight = weights)
 
     training_losses = []
     val_losses = []
