@@ -327,7 +327,7 @@ if __name__ == '__main__':
     Model training
     """
     train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
-    model_out_path = os.path.join(outdir, f"trained_model_{train_id}.pkl")
+    model_out_path = os.path.join(outdir, f"trained_model_{train_id}")
 
     weights = config['training']['weights']
     print("weights : ", weights)
@@ -335,6 +335,7 @@ if __name__ == '__main__':
 
     training_losses = []
     val_losses = []
+    min_loss = 1e99
     metrics = []
 
     for i in range(N_epochs):
@@ -346,18 +347,23 @@ if __name__ == '__main__':
                 loss_f=loss_f, 
                 learning_rate=1e-4,
                 )
-        training_losses.append(res['train_loss'])
-        val_losses.append(res['valid_loss'])
-        metrics.append(res['metrics'])
         mod = res['model']
-        torch.save(mod.state_dict(), model_out_path)   #mod.state_dict()
-    final_model = res['model']
-    bboxes = res['bboxes']
-    og_labels = res["gt"]
-    torch.save(final_model.state_dict(), model_out_path)
+        metrics.append(res['metrics'])
+        training_losses.append(res['train_loss'])
+        val_loss = res['valid_loss']
+        val_losses.append(val_loss)
+        if val_loss < min_loss:
+            min_loss = val_loss
+            torch.save(mod.state_dict(), f"{model_out_path}_ep{i+1}(best).pkl")
+        elif i == N_epochs-1:
+            torch.save(mod.state_dict(), f"{model_out_path}_final.pkl")
+
+    
     with open(os.path.join(outdir, f"training_{train_id}_metrics.pkl"), "wb") as fp:
         pickle.dump(metrics, fp)
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(training_losses), label = "Train loss")
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(val_losses), label = "Validation loss")
     plt.legend()
     plt.savefig(os.path.join(outdir, f"training_loss_{train_id}.png"))
+
+    print("Training complete !")
