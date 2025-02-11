@@ -53,7 +53,7 @@ if __name__ == '__main__':
     if model == 'dinov2':
         model_name = 'vit_base_patch14_dinov2'
 
-    shp_path = config['data']['shp_path']       #"data/Paracou/230511_species_id_full_buffer25m.shp"
+    shp_path = config['data']['crowns_path']       #"data/Paracou/230511_species_id_full_buffer25m.shp"
 
     pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
 
@@ -62,7 +62,7 @@ if __name__ == '__main__':
         os.mkdir(outdir)
 
     band_indices = config['data']['band_indices']
-    num_classes = config['model']["num_classes"] + 1            # +1 for background class
+    num_classes = config['model']["num_classes"] + 1            # +1 FOR BACKGROUND CLASS
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
     sep_dates = False
@@ -85,26 +85,24 @@ if __name__ == '__main__':
     #change lat long to EPSG:32632
     crs_transformer = Transformer.from_crs("EPSG:4326", "EPSG:32632")
 
-    vector = gpd.read_file(shp_path)  
-    vector = vector.loc[vector['geometry']!=None]
-    vector.index = [i for i in range(len(vector))]
-    for i in range(len(vector)) :
-        if vector['geometry'][i].geom_type == 'MultiPolygon':
-            vector['geometry'][i] = vector['geometry'][i].geoms[0]
-    vector['geom_crowns'] = [shapes for shapes in vector.geometry]
-    vector['geom_crowns'] = [Polygon([crs_transformer.transform(y, x) for x, y in poly.exterior.coords]) for poly in vector['geom_crowns']] 
-    gdf = vector
+    crowns_df = gpd.read_file(shp_path)  
+    crowns_df = crowns_df.loc[crowns_df['geometry']!=None]
+    crowns_df.index = [i for i in range(len(crowns_df))]
+    for i in range(len(crowns_df)) :
+        if crowns_df['geometry'][i].geom_type == 'MultiPolygon':                #TODO : faire un truc plus clean pour les multipolygon
+            crowns_df['geometry'][i] = crowns_df['geometry'][i].geoms[0]
+    crowns_df['geom_crowns'] = [shapes for shapes in crowns_df.geometry]
+    crowns_df['geom_crowns'] = [Polygon([crs_transformer.transform(y, x) for x, y in poly.exterior.coords]) for poly in crowns_df['geom_crowns']] 
 
     pheno_df = pd.read_excel(pheno_path, sheet_name = 'Sheet1')
     df_cols = pheno_df.columns
     pheno_df.columns = list(df_cols[:9]) + [dt.replace('_', '')[4:] + dt.replace('_', '')[2:4] + dt.replace('_', '')[:2] for dt in df_cols[9:45]] + list(df_cols[45:])
     pheno_df = pheno_df.applymap(lambda x: x.replace(';', '') if type(x)==str else x)
-    #pheno_df = pheno_df.loc[pheno_df[pheno_df.columns[68]].isin(['L', 'D', 'F'])]
-    merged_df_full = pd.merge(gdf, pheno_df, how = 'inner', on = 'id')
+    merged_df_full = pd.merge(crowns_df, pheno_df, how = 'inner', on = 'id')
     merged_df_full['bboxes'] = [polygon_to_bbox(geom) for geom in merged_df_full['geom_crowns']]
 
 
-    merged_df_full = merged_df_full.loc[~merged_df_full['id'].isin([669])]
+    merged_df_full = merged_df_full.loc[~merged_df_full['id'].isin([669])]          # Problematic crown id
 
     dates = list(merged_df_full.columns[46:63])    #46:82
     img_globs = [f'Mbalmayo_{date}_Pheno_Mosa.tif' for date in dates]
@@ -116,10 +114,10 @@ if __name__ == '__main__':
     
     print(merged_df_full.columns)
     
+    """
+    Chargement et configuration des modèles
+    """
 
-    """
-    Création des datasest / dataloaders
-    """
     if model == "Prithvi":
         try:
             from Prithvi_run_inference import MaskedAutoencoderViT
@@ -180,8 +178,7 @@ if __name__ == '__main__':
         trained_model = PrithviSegmModel(backbone, head)
         trained_model.to(device)
 
-
-    elif model=="DOFA" :
+    elif model == "DOFA" :
         try:
             from DOFA.models_dwv import vit_base_patch16
         except ImportError as e:
@@ -212,7 +209,7 @@ if __name__ == '__main__':
         trained_model.load_state_dict(checkpoint, strict=True)
         trained_model.to(device)
 
-    elif model not in ["Prithvi", "DOFA"] :
+    elif model == "dinov2" :
         tot_chan = Nb_dates * N_chan
         targSize = 518
         tile_size = 74
@@ -238,6 +235,9 @@ if __name__ == '__main__':
 
         trained_model.to(device)   
 
+    """
+    Création des datasest / dataloaders
+    """
 
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
@@ -264,7 +264,6 @@ if __name__ == '__main__':
         print(date)
 
         sel_df = merged_df_full.loc[merged_df_full[date].isin(['L', 'D', 'F'])]
-        #sel_df = sel_df.replace('D', 1).replace('L', 0)
         sel_df = sel_df[['geometry', 'bboxes', 'geom_crowns', date]]
 
         mask_path = os.path.join(img_dir, dates_data_df['mask'][k])
@@ -307,7 +306,7 @@ if __name__ == '__main__':
 
         N_entries = config['training']['N_entries']
         if N_entries is None:
-            N_entries = 1.25*len(sel_df)
+            N_entries = 1.25*len(sel_df)    # for 80/20 train/test split, training data has as much entries as there are crowns in the dataset
 
         train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
         train_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(N_entries*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)
