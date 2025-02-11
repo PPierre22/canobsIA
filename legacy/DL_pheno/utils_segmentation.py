@@ -45,7 +45,6 @@ class MultiDateRGBDataset(RasterDataset):
             sample = self.transforms(sample)
         return sample  
 
-
 class MySegmentationModel(nn.Module):
     def __init__(self, transformer_backbone, seg_head, DOFA = False, wavelengths = None):
         super(MySegmentationModel, self).__init__()
@@ -64,11 +63,11 @@ class MySegmentationModel(nn.Module):
         return output   
 
 class SegmHead(nn.Module):
-    def __init__(self, image_size, patch_size, embed_size, output_dims):
+    def __init__(self, image_size, patch_size, embed_size, num_classes):
         super().__init__()
         self.patch_size = patch_size
-        self.output_dims = output_dims
-        self.projection = nn.Linear(embed_size, patch_size * patch_size * output_dims)
+        self.num_classes = num_classes
+        self.projection = nn.Linear(embed_size, patch_size * patch_size * num_classes)
         self.fold = nn.Fold(output_size=(image_size, image_size), kernel_size=patch_size, stride=patch_size)
     
     def forward(self, x):
@@ -84,7 +83,6 @@ class PrithviHead(nn.Module):
         self.backbone = backbone
         self.tileSize = tileSize
         self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)
-
         self.linear2 = nn.Linear(targSize**2, tileSize**2)
 
     def forward(self, x):

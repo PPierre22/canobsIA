@@ -10,6 +10,8 @@ data:
   
   
 model:
+  img_size: 518
+  tile_size: 74
   architecture: "dinov2"
   checkpoint: "data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
   num_classes: 3

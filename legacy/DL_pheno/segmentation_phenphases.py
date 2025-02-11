@@ -63,6 +63,9 @@ if __name__ == '__main__':
 
     band_indices = config['data']['band_indices']
     num_classes = config['model']["num_classes"] + 1            # +1 FOR BACKGROUND CLASS
+
+    tile_size = config['model']['tile_size']
+    
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
     sep_dates = False
@@ -125,7 +128,7 @@ if __name__ == '__main__':
             raise ImportError("Phrithvi repository is not installed. Please clone it from https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M into this repository.") from e
 
         targSize = 224
-        tile_size = 112
+        #tile_size = 112
         tot_chan = Nb_dates
         sep_dates = True
 
@@ -184,13 +187,15 @@ if __name__ == '__main__':
         except ImportError as e:
             raise ImportError("DOFA repository is not installed. Please clone it from https://github.com/zhu-xlab/DOFA.git into this repository.") from e
 
+        targSize = 224
+        num_patches = 14
+        assert tile_size % num_patches == 0, f"tile_size must be a multiple of the model's number of patches, which is {num_patches} for {model}"
+
         tot_chan = Nb_dates * N_chan
         wavelengths = config['data']['wavelengths']
         if wavelengths is None:
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
-
-        targSize = 224    #config['model']["img_size"]    #224
-        tile_size = 112
+            print(f"Wavelengths not specified, using default values : {wavelenghts}")
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
         state_dict = torch.load(config['model']['checkpoint'])           #"DOFA/checkpoints/DOFA_ViT_base_e100.pth"
@@ -200,7 +205,7 @@ if __name__ == '__main__':
             for name, param in model_backbone.named_parameters():
                 param.requires_grad = False
 
-        head = SegmHead(tile_size, 8, 768, num_classes)
+        head = SegmHead(tile_size, int(16 / (targSize // tile_size)), 768, num_classes)
         for name, param in head.named_parameters():
             param.requires_grad = True
     
@@ -210,9 +215,11 @@ if __name__ == '__main__':
         trained_model.to(device)
 
     elif model == "dinov2" :
-        tot_chan = Nb_dates * N_chan
         targSize = 518
-        tile_size = 74
+        num_patches = 37
+        assert tile_size % num_patches == 0, f"tile_size must be a multiple of the model's number of patches, which is {num_patches} for {model}"
+
+        tot_chan = Nb_dates * N_chan
 
         model_backbone = timm.create_model('vit_base_patch14_dinov2', pretrained=pretrained)           #'vit_base_patch16_224.dino'
         model_backbone.patch_embed.proj = nn.Conv2d(tot_chan, 768,
@@ -227,13 +234,14 @@ if __name__ == '__main__':
             for name, param in model_backbone.named_parameters():
                 param.requires_grad = False
 
-        head = SegmHead(tile_size, 2, 768, num_classes)    #SegmHead(112, 8, 768, 4)
+        head = SegmHead(tile_size, int(14 / (targSize // tile_size)), 768, num_classes)    #SegmHead(112, 8, 768, 4)
         for name, param in head.named_parameters():
             param.requires_grad = True
         trained_model = MySegmentationModel(model_backbone, head)
 
 
         trained_model.to(device)   
+        
 
     """
     Création des datasest / dataloaders
