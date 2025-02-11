@@ -63,12 +63,12 @@ class MySegmentationModel(nn.Module):
         return output   
 
 class SegmHead(nn.Module):
-    def __init__(self, image_size, patch_size, embed_size, num_classes):
+    def __init__(self, tile_size, patch_size, embed_size, num_classes):
         super().__init__()
         self.patch_size = patch_size
         self.num_classes = num_classes
-        self.projection = nn.Linear(embed_size, patch_size * patch_size * num_classes)
-        self.fold = nn.Fold(output_size=(image_size, image_size), kernel_size=patch_size, stride=patch_size)
+        self.projection = nn.Linear(embed_size, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
+        self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
     
     def forward(self, x):
         x = self.projection(x)
@@ -82,16 +82,16 @@ class PrithviHead(nn.Module):
         self.num_classes = num_classes
         self.backbone = backbone
         self.tileSize = tileSize
-        self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)
+        self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)         # Nb total canaux, num_classes
         self.linear2 = nn.Linear(targSize**2, tileSize**2)
 
     def forward(self, x):
         p = self.backbone.patch_embed.patch_size[0]
         num_p = self.backbone.patch_embed.img_size[0] // p
         tub = self.backbone.patch_embed.tubelet_size
-        x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)
+        x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)   # (Nb total classes, embed_size)  => (hauteur tot, largeur tot, Nb total canaux)
         x = self.linear1(x)
-        x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)
+        x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)            #   => N classes 
         x = self.linear2(x)
         x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
         return x
@@ -149,7 +149,6 @@ def calculate_iou(predictions, labels, classes):
             iou_per_class[cls] = intersections[cls] / unions[cls]
     
     return iou_per_class
-
 
 def create_bbox_shp(long0, lat0, lat1, long1):
     return Polygon([[long0, lat0], [long1, lat0], [long1, lat1], [long0, lat1]])

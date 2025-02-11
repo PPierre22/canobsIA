@@ -23,6 +23,7 @@ import re
 import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from rasterio.features import rasterize
+import functools
 
 import warnings
 warnings.filterwarnings("ignore")
@@ -127,7 +128,8 @@ if __name__ == '__main__':
         except ImportError as e:
             raise ImportError("Phrithvi repository is not installed. Please clone it from https://huggingface.co/ibm-nasa-geospatial/Prithvi-100M into this repository.") from e
 
-        targSize = 224
+        targSize = config['model']['targSize']
+        patch_size = config['model']['patch_size']      #16
         #tile_size = 112
         tot_chan = Nb_dates
         sep_dates = True
@@ -140,7 +142,6 @@ if __name__ == '__main__':
         in_chans=N_chan  #len(band_indices) if band_indices is not None else 3
         num_frames=Nb_dates
         num_heads=12
-        patch_size=16
         tubelet_size=1
 
         backbone = MaskedAutoencoderViT(

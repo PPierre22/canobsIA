@@ -8,6 +8,9 @@ data:
   band_indices: null
   
 model:
+  img_size: 224
+  tile_size: 112
+  patch_size: 16
   architecture: "Prithvi"
   checkpoint: "pretrained_mod/Prithvi_100M.pt"
   num_classes: 3
