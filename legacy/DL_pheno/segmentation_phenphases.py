@@ -206,7 +206,7 @@ if __name__ == '__main__':
             for name, param in model_backbone.named_parameters():
                 param.requires_grad = False
 
-        head = SegmHead(tile_size, int(16 / (targSize // tile_size)), 768, num_classes)
+        head = SegmHead(tile_size, int(tile_size // num_patches), 768, num_classes)
         for name, param in head.named_parameters():
             param.requires_grad = True
     
@@ -235,7 +235,7 @@ if __name__ == '__main__':
             for name, param in model_backbone.named_parameters():
                 param.requires_grad = False
 
-        head = SegmHead(tile_size, int(14 / (targSize // tile_size)), 768, num_classes)    #SegmHead(112, 8, 768, 4)
+        head = SegmHead(tile_size, int(tile_size // num_patches), 768, num_classes)    #SegmHead(112, 8, 768, 4)
         for name, param in head.named_parameters():
             param.requires_grad = True
         trained_model = MySegmentationModel(model_backbone, head)
