@@ -4,7 +4,7 @@ import os
 import torch
 import torch.nn as nn
 from PIL import Image, ImageDraw, ImageFont
-from torchgeo.datasets import RasterDataset
+from torchgeo.datasets import RasterDataset, BoundingBox
 from einops import rearrange
 import rasterio
 
@@ -62,6 +62,25 @@ class MySegmentationModel(nn.Module):
         
         return output   
 
+class SegmHeadv2(nn.Module):
+    def __init__(self, patch_size, targSize, tileSize, num_classes):
+        super().__init__()
+        self.num_classes = num_classes
+        self.patch_size = patch_size
+        self.targSize = targSize
+        self.tileSize = tileSize
+        self.linear1 = nn.Linear(768, 14*14*num_classes)        
+        self.linear2 = nn.Linear(targSize**2, tileSize**2)
+
+    def forward(self, x):
+        p = self.patch_size
+        num_p = self.targSize // p
+        x = self.linear1(x[:, 1:, :])
+        x = rearrange(x, 'b (h w) (p q N) -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)  
+        x = self.linear2(x)
+        x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
+        return x
+
 class SegmHead(nn.Module):
     def __init__(self, tile_size, patch_size, embed_size, num_classes):
         super().__init__()
@@ -88,13 +107,30 @@ class PrithviHead(nn.Module):
     def forward(self, x):
         p = self.backbone.patch_embed.patch_size[0]
         num_p = self.backbone.patch_embed.img_size[0] // p
-        tub = self.backbone.patch_embed.tubelet_size
+        tub = self.backbone.patch_embed.tubelet_size 
         x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)   # (Nb total classes, embed_size)  => (hauteur tot, largeur tot, Nb total canaux)
         x = self.linear1(x)
         x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)            #   => N classes 
         x = self.linear2(x)
         x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
         return x
+
+    class PrithviHeadv2(nn.Module):
+        def __init__(self, num_frames, embed_size, tile_size, patch_size, num_classes):
+            super().__init__()
+            self.embed_size = embed_size
+            self.num_frames=num_frames
+            self.tile_size = tile_size
+            self.num_classes = num_classes
+            self.projection = nn.Linear(embed_size*num_frames, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
+            self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
+
+        def forward(self, x):
+            x = rearrange(x, 'b (t A) emb -> b A (t emb)', emb=self.embed_size, t=self.num_frames)
+            x = self.projection(x)
+            x = x.permute(0, 2, 1)
+            x = self.fold(x)    #we get rid of the cls_token
+            return x
     
 class PrithviSegmModel(nn.Module):
     def __init__(self, backbone, seg_head):
@@ -153,10 +189,16 @@ def calculate_iou(predictions, labels, classes):
 def create_bbox_shp(long0, lat0, lat1, long1):
     return Polygon([[long0, lat0], [long1, lat0], [long1, lat1], [long0, lat1]])
 
-def polygon_to_bbox(polygon):
+def polygon_to_bbox(polygon, buffer=None):
     bounds = list(polygon.bounds)
+    if buffer is not None:
+        bounds[0]-=buffer
+        bounds[1]-=buffer
+        bounds[2]+=buffer
+        bounds[3]+=buffer
     bounds[1], bounds[2] = bounds[2], bounds[1]
     return BoundingBox(*bounds, 0.0, 9.223372036854776e+18)
+
 
 """
 Training utils
