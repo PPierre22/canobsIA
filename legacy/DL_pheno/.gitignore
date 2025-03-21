@@ -6,6 +6,7 @@ classif_pheno.clr
 classif_pheno_mask.clr
 outputs/*
 segmentation_phenophases.ipynb
+models/*
 DOFA/*
 __pycache__/*
 data_prep.py
