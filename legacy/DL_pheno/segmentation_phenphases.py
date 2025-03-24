@@ -24,10 +24,12 @@ import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from rasterio.features import rasterize
 import functools
+import argparse
+import yaml
 
 import warnings
 warnings.filterwarnings("ignore")
-from DOFA.models_dwv import vit_base_patch16
+#from DOFA.models_dwv import vit_base_patch16
 from samplers import RandomInsideRoiGeoSampler, RoiGeoSampler, MultipleGridGeoSampler
 from utils_segmentation import *
 
@@ -59,8 +61,8 @@ if __name__ == '__main__':
     pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
 
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
-    if not os.path.exists(outdir):
-        os.mkdir(outdir)
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
 
     band_indices = config['data']['band_indices']
     num_classes = config['model']["num_classes"] + 1            # +1 FOR BACKGROUND CLASS
