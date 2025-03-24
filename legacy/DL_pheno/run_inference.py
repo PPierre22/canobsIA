@@ -134,7 +134,7 @@ if __name__ == '__main__':
 
     elif model=="DOFA" :
         try:
-            from DOFA.models_dwv import vit_base_patch16
+            from models.DOFA.models_dwv import vit_base_patch16
         except ImportError as e:
             raise ImportError("DOFA repository is not installed. Please clone it from https://github.com/zhu-xlab/DOFA.git into this repository.") from e
 
