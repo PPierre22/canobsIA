@@ -337,7 +337,7 @@ if __name__ == '__main__':
     Model training
     """
     train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
-    model_out_path = os.path.join(outdir, f"trained_model_{train_id}")
+    model_out_path = os.path.join(out_dir, f"trained_model_{train_id}")
 
     weights = config['training']['weights']
     print("weights : ", weights)
@@ -369,11 +369,11 @@ if __name__ == '__main__':
             torch.save(mod.state_dict(), f"{model_out_path}_final.pkl")
 
     
-    with open(os.path.join(outdir, f"training_{train_id}_metrics.pkl"), "wb") as fp:
+    with open(os.path.join(out_dir, f"training_{train_id}_metrics.pkl"), "wb") as fp:
         pickle.dump(metrics, fp)
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(training_losses), label = "Train loss")
     plt.plot(np.arange(1, N_epochs+1, 1), np.array(val_losses), label = "Validation loss")
     plt.legend()
-    plt.savefig(os.path.join(outdir, f"training_loss_{train_id}.png"))
+    plt.savefig(os.path.join(out_dir, f"training_loss_{train_id}.png"))
 
     print("Training complete !")
