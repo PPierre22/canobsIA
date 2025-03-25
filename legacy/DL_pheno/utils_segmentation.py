@@ -7,6 +7,11 @@ from PIL import Image, ImageDraw, ImageFont
 from torchgeo.datasets import RasterDataset, BoundingBox
 from einops import rearrange
 import rasterio
+from torch.optim import Adam
+from sklearn.metrics import classification_report, confusion_matrix
+from torchmetrics import JaccardIndex
+from shapely import Polygon
+from collections import defaultdict
 
 """
 Datasets and model architectures
@@ -115,22 +120,22 @@ class PrithviHead(nn.Module):
         x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
         return x
 
-    class PrithviHeadv2(nn.Module):
-        def __init__(self, num_frames, embed_size, tile_size, patch_size, num_classes):
-            super().__init__()
-            self.embed_size = embed_size
-            self.num_frames=num_frames
-            self.tile_size = tile_size
-            self.num_classes = num_classes
-            self.projection = nn.Linear(embed_size*num_frames, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
-            self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
+class PrithviHeadv2(nn.Module):
+    def __init__(self, num_frames, embed_size, tile_size, patch_size, num_classes):
+        super().__init__()
+        self.embed_size = embed_size
+        self.num_frames=num_frames
+        self.tile_size = tile_size
+        self.num_classes = num_classes
+        self.projection = nn.Linear(embed_size*num_frames, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
+        self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
 
-        def forward(self, x):
-            x = rearrange(x, 'b (t A) emb -> b A (t emb)', emb=self.embed_size, t=self.num_frames)
-            x = self.projection(x)
-            x = x.permute(0, 2, 1)
-            x = self.fold(x)    #we get rid of the cls_token
-            return x
+    def forward(self, x):
+        x = rearrange(x, 'b (t A) emb -> b A (t emb)', emb=self.embed_size, t=self.num_frames)
+        x = self.projection(x)
+        x = x.permute(0, 2, 1)
+        x = self.fold(x)    #we get rid of the cls_token
+        return x
     
 class PrithviSegmModel(nn.Module):
     def __init__(self, backbone, seg_head):
