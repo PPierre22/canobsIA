@@ -140,9 +140,9 @@ if __name__ == '__main__':
         depth=12
         embed_dim=768
         in_chans=N_chan  #len(band_indices) if band_indices is not None else 3
-        num_frames=Nb_dates
         num_heads=12
-        tubelet_size=1
+        tubelet_size=2
+        num_frames=Nb_dates
 
         backbone = MaskedAutoencoderViT(
                     img_size=targSize,
@@ -175,7 +175,7 @@ if __name__ == '__main__':
             for name, param in backbone.named_parameters():
                 param.requires_grad = False
 
-        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_t=int(Nb_dates/tubelet_size), tubelet_size=tubelet_size, num_classes=num_classes)
         for name, param in head.named_parameters():
             param.requires_grad = True
 
@@ -352,6 +352,7 @@ if __name__ == '__main__':
                 model=model, 
                 loss_f=loss_f, 
                 learning_rate=1e-4,
+                Prithvi = config['model']['architecture']=="Prithvi",
                 )
         mod = res['model']
         metrics.append(res['metrics'])

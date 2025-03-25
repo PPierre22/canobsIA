@@ -101,12 +101,12 @@ class SegmHead(nn.Module):
         return x
 
 class PrithviHead(nn.Module):
-    def __init__(self, backbone, in_chans, targSize, tileSize, num_frames, tubelet_size, num_classes):
+    def __init__(self, backbone, in_chans, targSize, tileSize, num_t, tubelet_size, num_classes):
         super().__init__()
         self.num_classes = num_classes
         self.backbone = backbone
         self.tileSize = tileSize
-        self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)         # Nb total canaux, num_classes
+        self.linear1 = nn.Linear(tubelet_size*num_t*in_chans, num_classes)         # Nb total canaux, num_classes
         self.linear2 = nn.Linear(targSize**2, tileSize**2)
 
     def forward(self, x):
@@ -215,13 +215,13 @@ def do_train_cont(
         loss_f, 
         learning_rate = 1e-5,
         target_variable='C_id',
-        TempMAE = False,
+        Prithvi = False,
         ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     optimizer = Adam(model.parameters(), lr=learning_rate)
     train_loss = 0
     valid_loss = 0
-    max_dim = 5 if TempMAE else 4
+    max_dim = 5 if Prithvi else 4
     model.train()
     j = 0
     for loader in train_dataloader:
@@ -232,6 +232,7 @@ def do_train_cont(
             bboxes = batch['bbox']
             imgs_tensor = batch['image']
             imgs_tensor = imgs_tensor.type(torch.float32)
+            print("entrée : ", imgs_tensor.shape)
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
             if len(imgs_tensor.shape) > max_dim:
                 ## data aug with kornia may create empty dim ?
@@ -243,10 +244,11 @@ def do_train_cont(
                 do_forward = False
             if do_forward:
                 imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
-                if TempMAE:
+                if Prithvi:
                     _, output, _ = model(imgs_tensor.to(device))
                 else:
                     output = model(imgs_tensor.to(device))
+                print("sortie : ", output.shape)
                 loss = loss_f(output.type(torch.float32).to(device), labels.to(device))
                 if torch.isnan(loss).item():
                     if len(train_loss)>0:
@@ -283,7 +285,7 @@ def do_train_cont(
             if do_forward:
                 imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
                 with torch.no_grad():
-                    if TempMAE:
+                    if Prithvi:
                         _, preds, _ = model(imgs_tensor.to(device))
                         print("pred shape : ", preds.shape)
                     else:

@@ -5,7 +5,7 @@ data:
   output_dir: "outputs/"
   leaf_prop_removed: 0.9
   N_chan: 3
-  N_dates: 3
+  N_dates: 4
   band_indices: null
   
 model:
@@ -24,7 +24,7 @@ training:
   freeze_backbone: True
   N_entries: 1000
   weights: null
-  batch_size: 64
+  batch_size: 2
   optimizer: "adam"
   learning_rate: 0.001
   epochs: 50
