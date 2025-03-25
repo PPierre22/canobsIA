@@ -78,12 +78,11 @@ if __name__ == '__main__':
     pretrained = config['model']['pretrained']
     test_prop = config['training']['test_prop']
     freeze_backbone = config['training']['freeze_backbone']
-
-    os.chdir(os.path.dirname(img_dir))
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
 
+    #os.chdir(os.path.dirname(img_dir))
 
     """
     Chargement et gestion des données de Mbalmayo
@@ -112,14 +111,13 @@ if __name__ == '__main__':
 
     dates = list(merged_df_full.columns[46:63])    #46:82
     img_globs = [f'Mbalmayo_{date}_Pheno_Mosa.tif' for date in dates]
-    mask_paths = [f"{img_glob.split('.')[0]}_mask.tif" for img_glob in img_globs]
+    mask_paths = [f"{img_glob.split('.')[0]}_mask_LDF.tif" for img_glob in img_globs]
 
     dates_data_df = pd.DataFrame({'dates':dates, 'img':img_globs, 'mask':mask_paths})
-
     lab_to_val = {'L':1, 'D':2, 'F':3}
     
     print(merged_df_full.columns)
-    
+
     """
     Chargement et configuration des modèles
     """
@@ -276,9 +274,7 @@ if __name__ == '__main__':
 
         sel_df = merged_df_full.loc[merged_df_full[date].isin(['L', 'D', 'F'])]
         sel_df = sel_df[['geometry', 'bboxes', 'geom_crowns', date]]
-
         mask_path = os.path.join(img_dir, dates_data_df['mask'][k])
-
         # Creates masks if they do not already exist
         if not os.path.exists(mask_path):
             raster = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))      
@@ -295,7 +291,7 @@ if __name__ == '__main__':
             with rasterio.open(mask_path, 'w', **meta) as dst:
                 dst.write(masks, 1)
                 dst.close()
-
+        
         #Undersampling of leaf crows
         leaf_rows = sel_df[sel_df[date]=='L']
         sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
