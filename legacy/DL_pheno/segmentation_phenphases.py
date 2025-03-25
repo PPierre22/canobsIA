@@ -179,8 +179,8 @@ if __name__ == '__main__':
         for name, param in head.named_parameters():
             param.requires_grad = True
 
-        trained_model = PrithviSegmModel(backbone, head)
-        trained_model.to(device)
+        model = PrithviSegmModel(backbone, head)
+        model.to(device)
 
     elif model == "DOFA" :
         try:
@@ -211,9 +211,9 @@ if __name__ == '__main__':
             param.requires_grad = True
     
         #check_point['pos_embed'] = vit_model.pos_embed
-        trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
-        trained_model.load_state_dict(checkpoint, strict=True)
-        trained_model.to(device)
+        model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
+        model.load_state_dict(checkpoint, strict=True)
+        model.to(device)
 
     elif model == "dinov2" :
         targSize = 518
@@ -238,10 +238,10 @@ if __name__ == '__main__':
         head = SegmHead(tile_size, int(tile_size // num_patches), 768, num_classes)    #SegmHead(112, 8, 768, 4)
         for name, param in head.named_parameters():
             param.requires_grad = True
-        trained_model = MySegmentationModel(model_backbone, head)
+        model = MySegmentationModel(model_backbone, head)
 
 
-        trained_model.to(device)   
+        model.to(device)   
         
 
     """
