@@ -5,13 +5,14 @@ data:
   output_dir: "outputs/"
   leaf_prop_removed: 0.9
   N_chan: 3
-  N_dates: 4
+  N_dates: 6
   band_indices: null
   
 model:
   targSize: 224
   tile_size: 112
   patch_size: 16
+  tubelet_size: 2
   num_classes: 3
   architecture: "Prithvi"
   checkpoint: "Z:/users/HadrienTulet/DL_pheno/models/Prithvi_100M.pt"

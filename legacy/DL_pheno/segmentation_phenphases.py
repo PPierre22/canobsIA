@@ -68,6 +68,8 @@ if __name__ == '__main__':
     num_classes = config['model']["num_classes"] + 1            # +1 FOR BACKGROUND CLASS
 
     tile_size = config['model']['tile_size']
+    if model=="Prithvi":
+        tubelet_size=config['model']['tubelet_size']
     
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
@@ -131,7 +133,7 @@ if __name__ == '__main__':
         targSize = config['model']['targSize']
         patch_size = config['model']['patch_size']      #16
         #tile_size = 112
-        tot_chan = Nb_dates
+        tot_chan = N_chan #Nb_dates
         sep_dates = True
 
         decoder_depth=8
@@ -141,7 +143,7 @@ if __name__ == '__main__':
         embed_dim=768
         in_chans=N_chan  #len(band_indices) if band_indices is not None else 3
         num_heads=12
-        tubelet_size=2
+        tubelet_size=tubelet_size
         num_frames=Nb_dates
 
         backbone = MaskedAutoencoderViT(
@@ -250,7 +252,7 @@ if __name__ == '__main__':
 
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
-
+    print(mean)
     torch.manual_seed(config['training']['seed'])
 
     list_lab = []
@@ -259,6 +261,8 @@ if __name__ == '__main__':
                                     T.Normalize(mean=mean, std=std),
                                     K.RandomHorizontalFlip(p=0.5),
                                     K.RandomVerticalFlip(p=0.5),
+                                    MultiChannelColorJitter(0.2, 0.2, 0.2, 0.0, p=1.0),
+                                    #K.ColorJitter(0.2, 0.2, 0.2, 0.0, p=0.8),
                                     data_keys=["image"])
     train_dataloaders = []
     test_dataloaders = []

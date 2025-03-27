@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 from torchgeo.datasets import RasterDataset, BoundingBox
 from einops import rearrange
 import rasterio
+import kornia.augmentation as K
 from torch.optim import Adam
 from sklearn.metrics import classification_report, confusion_matrix
 from torchmetrics import JaccardIndex
@@ -41,13 +42,16 @@ class MultiDateRGBDataset(RasterDataset):
             shp = tiles.shape
             tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
             sample['image'] = torch.tensor(tiles).to(self.dtype)
+            if self.transforms is not None:
+                sample = self.transforms(sample)
 
         else:
             tiles = torch.tensor(tiles).to(self.dtype)
-            sample["image"] = torch.einsum('tchw->cthw', tiles)
-            
-        if self.transforms is not None:
-            sample = self.transforms(sample)
+            #sample["image"] = torch.einsum('tchw->cthw', tiles)
+            sample["image"] = tiles
+            if self.transforms is not None:
+                sample = self.transforms(sample)
+            #sample["image"] = torch.einsum('tchw->cthw', sample['image'])
         return sample  
 
 class MySegmentationModel(nn.Module):
@@ -204,7 +208,20 @@ def polygon_to_bbox(polygon, buffer=None):
     bounds[1], bounds[2] = bounds[2], bounds[1]
     return BoundingBox(*bounds, 0.0, 9.223372036854776e+18)
 
+class MultiChannelColorJitter(nn.Module):
+    def __init__(self, brightness=0.0, contrast=0.0, saturation=0.0, hue=0.0, p=1.0):
+        super(MultiChannelColorJitter, self).__init__()
+        self.color_jitter = K.ColorJitter(brightness, contrast, saturation, hue, p=p)
 
+    def forward(self, img):
+        assert img.shape[-3] % 3 == 0, "Number of channels must be a multiple of 3"
+
+        chunks = torch.chunk(img, img.shape[-3] // 3, dim=-3)
+        transformed_chunks = [self.color_jitter(chunk) for chunk in chunks]
+
+        transformed_img = torch.cat(transformed_chunks, dim=-3)
+        return transformed_img
+    
 """
 Training utils
 """
@@ -232,6 +249,8 @@ def do_train_cont(
             bboxes = batch['bbox']
             imgs_tensor = batch['image']
             imgs_tensor = imgs_tensor.type(torch.float32)
+            if Prithvi:
+                imgs_tensor = torch.einsum('btchw->bcthw', imgs_tensor)
             print("entrée : ", imgs_tensor.shape)
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
             if len(imgs_tensor.shape) > max_dim:
