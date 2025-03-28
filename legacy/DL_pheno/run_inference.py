@@ -56,10 +56,6 @@ if __name__ == '__main__':
     if model == 'dinov2':
         model_name = 'vit_base_patch14_dinov2'
 
-    shp_path = config['data']['shp_path']       #"data/Paracou/230511_species_id_full_buffer25m.shp"
-
-    pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
-
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
