@@ -251,7 +251,6 @@ def do_train_cont(
             imgs_tensor = imgs_tensor.type(torch.float32)
             if Prithvi:
                 imgs_tensor = torch.einsum('btchw->bcthw', imgs_tensor)
-            print("entrée : ", imgs_tensor.shape)
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
             if len(imgs_tensor.shape) > max_dim:
                 ## data aug with kornia may create empty dim ?
@@ -267,7 +266,6 @@ def do_train_cont(
                     _, output, _ = model(imgs_tensor.to(device))
                 else:
                     output = model(imgs_tensor.to(device))
-                print("sortie : ", output.shape)
                 loss = loss_f(output.type(torch.float32).to(device), labels.to(device))
                 if torch.isnan(loss).item():
                     if len(train_loss)>0:
@@ -306,7 +304,6 @@ def do_train_cont(
                 with torch.no_grad():
                     if Prithvi:
                         _, preds, _ = model(imgs_tensor.to(device))
-                        print("pred shape : ", preds.shape)
                     else:
                         preds = model(imgs_tensor.to(device))
                     list_y_pred_val += list(torch.flatten(preds.argmax(1)).detach().cpu().numpy())
