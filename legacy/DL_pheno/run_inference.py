@@ -65,6 +65,7 @@ if __name__ == '__main__':
     num_classes = config['model']["num_classes"] + 1            # +1 for background class
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
+    tubelet_size = config['model']['tubelet_size']
     sep_dates = False
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -98,7 +99,7 @@ if __name__ == '__main__':
         num_frames=Nb_dates
         num_heads=12
         patch_size=16
-        tubelet_size=1
+        tubelet_size=tubelet_size
 
         backbone = MaskedAutoencoderViT(
                     img_size=targSize,
@@ -119,7 +120,7 @@ if __name__ == '__main__':
 
         state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
 
-        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_t=int(Nb_dates/tubelet_size), tubelet_size=tubelet_size, num_classes=num_classes)
 
         trained_model = PrithviSegmModel(backbone, head)
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,

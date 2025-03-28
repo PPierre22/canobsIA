@@ -1,5 +1,5 @@
 data:
-  img_dir: "D:/Phenologie/DL_Phenophases/data/Bouamir"
+  img_dir: "data/inf"
   output_dir: "outputs/"
   N_chan: 3
   N_dates: 6
@@ -9,9 +9,10 @@ model:
   architecture: "Prithvi"
   checkpoint: "data/outputs/trained_model_Prithvi_LFD_6d3btub2_best.pkl"
   num_classes: 3
+  tubelet_size: 2
 
 inference:
-  extent_file: null
+  extent_file: "C:/Users/tulet/Downloads/inf_Paracou.gpkg"
   stride: 56
   sampler: "grid"
   batch_size: 16
