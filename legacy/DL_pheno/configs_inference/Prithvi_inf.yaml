@@ -1,5 +1,5 @@
 data:
-  img_dir: "data/inf"
+  img_dir: "Z:/users/HadrienTulet/DL_pheno/data/inf"
   output_dir: "outputs/"
   N_chan: 3
   N_dates: 6
@@ -7,12 +7,12 @@ data:
   
 model:
   architecture: "Prithvi"
-  checkpoint: "data/outputs/trained_model_Prithvi_LFD_6d3btub2_best.pkl"
+  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/trained_model_Prithvi_LFD_6d3btub2_best.pkl"
   num_classes: 3
   tubelet_size: 2
 
 inference:
-  extent_file: "C:/Users/tulet/Downloads/inf_Paracou.gpkg"
-  stride: 56
+  extent_file: "C:/Users/U051-U219/Downloads/inf_Paracou.gpkg"
+  stride: 14
   sampler: "grid"
   batch_size: 16

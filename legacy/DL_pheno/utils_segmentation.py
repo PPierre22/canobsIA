@@ -49,8 +49,10 @@ class MultiDateRGBDataset(RasterDataset):
             tiles = torch.tensor(tiles).to(self.dtype)
             #sample["image"] = torch.einsum('tchw->cthw', tiles)
             sample["image"] = tiles
+            #print(sample['image'].shape)
             if self.transforms is not None:
                 sample = self.transforms(sample)
+            #print(sample['image'].shape)
             #sample["image"] = torch.einsum('tchw->cthw', sample['image'])
         return sample  
 
@@ -248,13 +250,14 @@ def do_train_cont(
         for batch in loader:
             bboxes = batch['bbox']
             imgs_tensor = batch['image']
+            #print("entrée : ", imgs_tensor.shape)
             imgs_tensor = imgs_tensor.type(torch.float32)
-            if Prithvi:
-                imgs_tensor = torch.einsum('btchw->bcthw', imgs_tensor)
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
             if len(imgs_tensor.shape) > max_dim:
                 ## data aug with kornia may create empty dim ?
                 imgs_tensor = imgs_tensor.squeeze(1)
+            if Prithvi:
+                imgs_tensor = torch.einsum('btchw->bcthw', imgs_tensor)
             do_forward = True
             #imgs_tensor, bboxes, labels, is_non_empty = remove_black_tiles(imgs_tensor, bboxes, labels)
             is_non_empty = True

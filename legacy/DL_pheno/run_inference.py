@@ -87,7 +87,7 @@ if __name__ == '__main__':
 
         targSize = 224
         tile_size = 112
-        tot_chan = Nb_dates
+        tot_chan = N_chan
         sep_dates = True
 
         decoder_depth=8
@@ -169,8 +169,11 @@ if __name__ == '__main__':
         trained_model.load_state_dict(d2, strict=False)
         trained_model.to(device)   
 
-    mean = [0.485*255]*tot_chan
-    std = [0.229*255]*tot_chan
+    print(trained_model)
+    #mean = [0.485*255]*tot_chan
+    #std = [0.229*255]*tot_chan
+    mean = [0.485*255, 0.456*255, 0.406*255]
+    std = [0.229*255, 0.224*255, 0.225*255]
 
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
@@ -208,7 +211,7 @@ if __name__ == '__main__':
         
         tf = og_img_meta['transform']
 
-        blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float16)
+        blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float32)
         count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.uint8)
 
         if sampler_type == "grid":
@@ -229,6 +232,8 @@ if __name__ == '__main__':
             images = batch['image']
             if len(images.shape) > max_dim: # transforms can create a false dim ?
                 images = images.squeeze(1)
+            if model=="Prithvi":
+                images = torch.einsum('btchw->bcthw', images)
             batch_bboxes = batch['bbox']
             images = images.type(torch.float32)
             images = torch.nan_to_num(images, nan=0)
