@@ -1,5 +1,5 @@
 data:
-  img_dir: "D:/Phenologie/DL_Phenophases/data/Bouamir/test"
+  img_dir: "Z:/users/HadrienTulet/DL_pheno/data/inf"
   output_dir: "outputs/"
   N_chan: 3
   N_dates: 3
@@ -11,7 +11,7 @@ model:
   num_classes: 3
 
 inference:
-  extent_file: null
+  extent_file: "C:/Users/tulet/Downloads/inf_Paracou.gpkg"
   stride: 37
   sampler: "grid"
-  batch_size: 16
+  batch_size: 1

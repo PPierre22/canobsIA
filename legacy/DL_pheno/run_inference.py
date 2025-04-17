@@ -44,7 +44,7 @@ args = parser.parse_args()
 if __name__ == '__main__':
    
     config = load_config(args.config)
-
+    print(config)
     DL_dir = os.getcwd()
     #os.chdir(DL_dir)
 
@@ -65,7 +65,8 @@ if __name__ == '__main__':
     num_classes = config['model']["num_classes"] + 1            # +1 for background class
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
-    tubelet_size = config['model']['tubelet_size']
+    if model=="Prithvi":
+        tubelet_size = config['model']['tubelet_size']
     sep_dates = False
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -172,8 +173,8 @@ if __name__ == '__main__':
     print(trained_model)
     #mean = [0.485*255]*tot_chan
     #std = [0.229*255]*tot_chan
-    mean = [0.485*255, 0.456*255, 0.406*255]
-    std = [0.229*255, 0.224*255, 0.225*255]
+    mean = [0.485*255, 0.456*255, 0.406*255] * Nb_dates if model!="Prithvi" else [0.485*255, 0.456*255, 0.406*255]
+    std = [0.229*255, 0.224*255, 0.225*255] * Nb_dates if model!="Prithvi" else [0.229*255, 0.224*255, 0.225*255]
 
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
@@ -190,6 +191,7 @@ if __name__ == '__main__':
         src = gpd.read_file(extent_file)
         bounds = src.bounds.iloc[0].tolist()
         ROI = BoundingBox(bounds[0], bounds[2], bounds[1], bounds[3], 0.0, 9.223372036854776e+18)
+        #ROI = BoundingBox(bounds[0]+72, bounds[2]-72, bounds[1]+70, bounds[3]-70, 0.0, 9.223372036854776e+18)
     print(ROI)
 
     og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
@@ -256,7 +258,6 @@ if __name__ == '__main__':
                                 tile_bb.minx, tile_bb.miny, tile_bb.maxx, tile_bb.maxy,
                                 transform=tf
                             )
-                            #print(tile)
                             tile = np.array(tile, dtype=np.float16)
                             blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += tile       #+=
                             count_canvas[int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += 1
@@ -266,8 +267,8 @@ if __name__ == '__main__':
                     print(f"An error occurred: {e}")
             i+=1
         
-        blank_data = np.array(blank_data, dtype=np.float32)
-        blank_data = np.array(blank_data/ np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
+        #blank_data = np.array(blank_data, dtype=np.float32)
+        blank_data = np.array(blank_data / np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
         min = np.min(blank_data[blank_data!=0])
         max = np.max(blank_data[blank_data!=0])
         blank_data = 255 * (blank_data - min) / (max-min)

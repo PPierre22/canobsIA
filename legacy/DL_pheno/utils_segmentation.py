@@ -22,7 +22,7 @@ class MultiDateRGBDataset(RasterDataset):
     
     def __init__(self, filepaths, band_indices=None, crs = None, res = None, transforms=None, sep_dates=False):
 
-        super().__init__(paths=filepaths, crs=crs, res=res, transforms=transforms)
+        super().__init__(paths=[filepaths[0]], crs=crs, res=res, transforms=transforms)
 
         self.paths = filepaths
         self.datasets = [rasterio.open(fp) for fp in filepaths]
