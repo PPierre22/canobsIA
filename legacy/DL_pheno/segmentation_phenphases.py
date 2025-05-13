@@ -198,7 +198,7 @@ if __name__ == '__main__':
         wavelengths = config['data']['wavelengths']
         if wavelengths is None:
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
-            print(f"Wavelengths not specified, using default values : {wavelenghts}")
+            print(f"Wavelengths not specified, using default values : {wavelengths}")
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
         state_dict = torch.load(config['model']['checkpoint'])           #"DOFA/checkpoints/DOFA_ViT_base_e100.pth"
@@ -214,7 +214,7 @@ if __name__ == '__main__':
     
         #check_point['pos_embed'] = vit_model.pos_embed
         model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
-        model.load_state_dict(checkpoint, strict=True)
+        #model.load_state_dict(checkpoint, strict=True)
         model.to(device)
 
     elif model == "dinov2" :

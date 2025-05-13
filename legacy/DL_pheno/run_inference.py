@@ -187,6 +187,14 @@ if __name__ == '__main__':
         ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
         #ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
         print(bb)
+    elif sampler_type == "roi":
+        selected_crowns = gpd.read_file(extent_file)
+        for i in range(len(selected_crowns)) :
+            if selected_crowns['geometry'][i].geom_type == 'MultiPolygon':
+                selected_crowns['geometry'][i] = selected_crowns['geometry'][i].geoms[0]
+    
+        list_rois = [polygon_to_bbox(poly, buffer=None) for poly in selected_crowns['geometry']]         #buffer=37*0.25
+
     else:
         src = gpd.read_file(extent_file)
         bounds = src.bounds.iloc[0].tolist()

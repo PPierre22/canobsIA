@@ -12,7 +12,7 @@ model:
   tubelet_size: 2
 
 inference:
-  extent_file: "C:/Users/tulet/Downloads/inf_Paracou.gpkg"
-  stride: 14
-  sampler: "grid"
+  extent_file: "D:/Phenologie/DL_Phenophases/data/Bouamir/Bouamir_crowns_2024_11_04_cropped.gpkg"   #"C:/Users/tulet/Downloads/inf_Paracou.gpkg"
+  stride: 56
+  sampler: "roi"
   batch_size: 16
