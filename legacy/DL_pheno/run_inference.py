@@ -27,6 +27,7 @@ import torch.nn as nn
 import torchvision.transforms as T
 
 #local imports
+from samplers import MultipleGridGeoSampler
 from utils_segmentation import *
 #from Prithvi_run_inference import MaskedAutoencoderViT
 #from DOFA.models_dwv import vit_base_patch16
@@ -68,13 +69,16 @@ if __name__ == '__main__':
     if model=="Prithvi":
         tubelet_size = config['model']['tubelet_size']
     sep_dates = False
+    stride = config['inference']['stride']
+    batch_size = config['inference']['batch_size']
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
     sampler_type = config['inference']['sampler']
 
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
-    img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions)]
+    img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file]
+    print(img_files)
     dates_data_df = pd.DataFrame({'img':img_files})
 
     """
@@ -193,28 +197,25 @@ if __name__ == '__main__':
             if selected_crowns['geometry'][i].geom_type == 'MultiPolygon':
                 selected_crowns['geometry'][i] = selected_crowns['geometry'][i].geoms[0]
     
-        list_rois = [polygon_to_bbox(poly, buffer=None) for poly in selected_crowns['geometry']]         #buffer=37*0.25
+        list_rois = [polygon_to_bbox(poly, buffer=stride*0.05) for poly in selected_crowns['geometry']]         #buffer=37*0.25
 
     else:
         src = gpd.read_file(extent_file)
         bounds = src.bounds.iloc[0].tolist()
         ROI = BoundingBox(bounds[0], bounds[2], bounds[1], bounds[3], 0.0, 9.223372036854776e+18)
         #ROI = BoundingBox(bounds[0]+72, bounds[2]-72, bounds[1]+70, bounds[3]-70, 0.0, 9.223372036854776e+18)
-    print(ROI)
+        print(ROI)
 
     og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
     og_img_meta = og_img.meta.copy()
 
 
-    for k in range(start, end):  
+    for k in range(start+1, end):  
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
         bb = inf_dataset.index.bounds
-        roi = ROI
 
-        stride = config['inference']['stride']
-        batch_size = config['inference']['batch_size']
         max_dim = 5 if model == "Prithvi" else 4
 
         print(dates_data_df['img'][k])
@@ -225,7 +226,11 @@ if __name__ == '__main__':
         count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.uint8)
 
         if sampler_type == "grid":
+            roi = ROI
             sampler = GridGeoSampler(inf_dataset, size=tile_size, stride = stride, roi=roi)
+        
+        elif sampler_type=="roi":
+            sampler = MultipleGridGeoSampler(inf_dataset, size=tile_size, stride=stride, roi_bounds=list_rois)
 
         dataloader = DataLoader(
                 inf_dataset, 
