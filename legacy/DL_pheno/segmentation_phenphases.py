@@ -68,6 +68,8 @@ if __name__ == '__main__':
     num_classes = config['model']["num_classes"] + 1            # +1 FOR BACKGROUND CLASS
 
     tile_size = config['model']['tile_size']
+    if model=="Prithvi":
+        tubelet_size=config['model']['tubelet_size']
     
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
@@ -78,12 +80,11 @@ if __name__ == '__main__':
     pretrained = config['model']['pretrained']
     test_prop = config['training']['test_prop']
     freeze_backbone = config['training']['freeze_backbone']
-
-    #os.chdir(os.path.dirname(img_dir))
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
 
+    #os.chdir(os.path.dirname(img_dir))
 
     """
     Chargement et gestion des données de Mbalmayo
@@ -112,14 +113,13 @@ if __name__ == '__main__':
 
     dates = list(merged_df_full.columns[46:63])    #46:82
     img_globs = [f'Mbalmayo_{date}_Pheno_Mosa.tif' for date in dates]
-    mask_paths = [f"{img_glob.split('.')[0]}_mask.tif" for img_glob in img_globs]
+    mask_paths = [f"{img_glob.split('.')[0]}_mask_LDF.tif" for img_glob in img_globs]
 
     dates_data_df = pd.DataFrame({'dates':dates, 'img':img_globs, 'mask':mask_paths})
-
     lab_to_val = {'L':1, 'D':2, 'F':3}
     
     print(merged_df_full.columns)
-    
+
     """
     Chargement et configuration des modèles
     """
@@ -133,7 +133,7 @@ if __name__ == '__main__':
         targSize = config['model']['targSize']
         patch_size = config['model']['patch_size']      #16
         #tile_size = 112
-        tot_chan = Nb_dates
+        tot_chan = N_chan #Nb_dates
         sep_dates = True
 
         decoder_depth=8
@@ -142,9 +142,9 @@ if __name__ == '__main__':
         depth=12
         embed_dim=768
         in_chans=N_chan  #len(band_indices) if band_indices is not None else 3
-        num_frames=Nb_dates
         num_heads=12
-        tubelet_size=1
+        tubelet_size=tubelet_size
+        num_frames=Nb_dates
 
         backbone = MaskedAutoencoderViT(
                     img_size=targSize,
@@ -177,12 +177,12 @@ if __name__ == '__main__':
             for name, param in backbone.named_parameters():
                 param.requires_grad = False
 
-        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_t=int(Nb_dates/tubelet_size), tubelet_size=tubelet_size, num_classes=num_classes)
         for name, param in head.named_parameters():
             param.requires_grad = True
 
-        trained_model = PrithviSegmModel(backbone, head)
-        trained_model.to(device)
+        model = PrithviSegmModel(backbone, head)
+        model.to(device)
 
     elif model == "DOFA" :
         try:
@@ -198,7 +198,7 @@ if __name__ == '__main__':
         wavelengths = config['data']['wavelengths']
         if wavelengths is None:
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
-            print(f"Wavelengths not specified, using default values : {wavelenghts}")
+            print(f"Wavelengths not specified, using default values : {wavelengths}")
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
         state_dict = torch.load(config['model']['checkpoint'])           #"DOFA/checkpoints/DOFA_ViT_base_e100.pth"
@@ -213,9 +213,9 @@ if __name__ == '__main__':
             param.requires_grad = True
     
         #check_point['pos_embed'] = vit_model.pos_embed
-        trained_model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
-        trained_model.load_state_dict(checkpoint, strict=True)
-        trained_model.to(device)
+        model = MySegmentationModel(model_backbone, head, DOFA=True, wavelengths=wavelengths)
+        #model.load_state_dict(checkpoint, strict=True)
+        model.to(device)
 
     elif model == "dinov2" :
         targSize = 518
@@ -240,10 +240,10 @@ if __name__ == '__main__':
         head = SegmHead(tile_size, int(tile_size // num_patches), 768, num_classes)    #SegmHead(112, 8, 768, 4)
         for name, param in head.named_parameters():
             param.requires_grad = True
-        trained_model = MySegmentationModel(model_backbone, head)
+        model = MySegmentationModel(model_backbone, head)
 
 
-        trained_model.to(device)   
+        model.to(device)   
         
 
     """
@@ -252,7 +252,7 @@ if __name__ == '__main__':
 
     mean = [0.485*255]*tot_chan
     std = [0.229*255]*tot_chan
-
+    print(mean)
     torch.manual_seed(config['training']['seed'])
 
     list_lab = []
@@ -261,6 +261,8 @@ if __name__ == '__main__':
                                     T.Normalize(mean=mean, std=std),
                                     K.RandomHorizontalFlip(p=0.5),
                                     K.RandomVerticalFlip(p=0.5),
+                                    MultiChannelColorJitter(0.2, 0.2, 0.2, 0.0, p=1.0),
+                                    #K.ColorJitter(0.2, 0.2, 0.2, 0.0, p=0.8),
                                     data_keys=["image"])
     train_dataloaders = []
     test_dataloaders = []
@@ -276,9 +278,7 @@ if __name__ == '__main__':
 
         sel_df = merged_df_full.loc[merged_df_full[date].isin(['L', 'D', 'F'])]
         sel_df = sel_df[['geometry', 'bboxes', 'geom_crowns', date]]
-
         mask_path = os.path.join(img_dir, dates_data_df['mask'][k])
-
         # Creates masks if they do not already exist
         if not os.path.exists(mask_path):
             raster = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))      
@@ -295,7 +295,7 @@ if __name__ == '__main__':
             with rasterio.open(mask_path, 'w', **meta) as dst:
                 dst.write(masks, 1)
                 dst.close()
-
+        
         #Undersampling of leaf crows
         leaf_rows = sel_df[sel_df[date]=='L']
         sel_df = sel_df.replace('D', 1).replace('L', 0).replace('F', 2)
@@ -356,6 +356,7 @@ if __name__ == '__main__':
                 model=model, 
                 loss_f=loss_f, 
                 learning_rate=1e-4,
+                Prithvi = config['model']['architecture']=="Prithvi",
                 )
         mod = res['model']
         metrics.append(res['metrics'])

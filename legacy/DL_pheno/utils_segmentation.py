@@ -7,6 +7,12 @@ from PIL import Image, ImageDraw, ImageFont
 from torchgeo.datasets import RasterDataset, BoundingBox
 from einops import rearrange
 import rasterio
+import kornia.augmentation as K
+from torch.optim import Adam
+from sklearn.metrics import classification_report, confusion_matrix
+from torchmetrics import JaccardIndex
+from shapely import Polygon
+from collections import defaultdict
 
 """
 Datasets and model architectures
@@ -16,7 +22,7 @@ class MultiDateRGBDataset(RasterDataset):
     
     def __init__(self, filepaths, band_indices=None, crs = None, res = None, transforms=None, sep_dates=False):
 
-        super().__init__(paths=filepaths[0], crs=crs, res=res, transforms=transforms)
+        super().__init__(paths=[filepaths[0]], crs=crs, res=res, transforms=transforms)
 
         self.paths = filepaths
         self.datasets = [rasterio.open(fp) for fp in filepaths]
@@ -36,13 +42,18 @@ class MultiDateRGBDataset(RasterDataset):
             shp = tiles.shape
             tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
             sample['image'] = torch.tensor(tiles).to(self.dtype)
+            if self.transforms is not None:
+                sample = self.transforms(sample)
 
         else:
             tiles = torch.tensor(tiles).to(self.dtype)
-            sample["image"] = torch.einsum('tchw->cthw', tiles)
-            
-        if self.transforms is not None:
-            sample = self.transforms(sample)
+            #sample["image"] = torch.einsum('tchw->cthw', tiles)
+            sample["image"] = tiles
+            #print(sample['image'].shape)
+            if self.transforms is not None:
+                sample = self.transforms(sample)
+            #print(sample['image'].shape)
+            #sample["image"] = torch.einsum('tchw->cthw', sample['image'])
         return sample  
 
 class MySegmentationModel(nn.Module):
@@ -96,12 +107,12 @@ class SegmHead(nn.Module):
         return x
 
 class PrithviHead(nn.Module):
-    def __init__(self, backbone, in_chans, targSize, tileSize, num_frames, tubelet_size, num_classes):
+    def __init__(self, backbone, in_chans, targSize, tileSize, num_t, tubelet_size, num_classes):
         super().__init__()
         self.num_classes = num_classes
         self.backbone = backbone
         self.tileSize = tileSize
-        self.linear1 = nn.Linear(tubelet_size*num_frames*in_chans, num_classes)         # Nb total canaux, num_classes
+        self.linear1 = nn.Linear(tubelet_size*num_t*in_chans, num_classes)         # Nb total canaux, num_classes
         self.linear2 = nn.Linear(targSize**2, tileSize**2)
 
     def forward(self, x):
@@ -115,22 +126,22 @@ class PrithviHead(nn.Module):
         x = rearrange(x, 'b N (wTile hTile) -> b N wTile hTile', wTile=self.tileSize, hTile=self.tileSize, N=self.num_classes)
         return x
 
-    class PrithviHeadv2(nn.Module):
-        def __init__(self, num_frames, embed_size, tile_size, patch_size, num_classes):
-            super().__init__()
-            self.embed_size = embed_size
-            self.num_frames=num_frames
-            self.tile_size = tile_size
-            self.num_classes = num_classes
-            self.projection = nn.Linear(embed_size*num_frames, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
-            self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
+class PrithviHeadv2(nn.Module):
+    def __init__(self, num_frames, embed_size, tile_size, patch_size, num_classes):
+        super().__init__()
+        self.embed_size = embed_size
+        self.num_frames=num_frames
+        self.tile_size = tile_size
+        self.num_classes = num_classes
+        self.projection = nn.Linear(embed_size*num_frames, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
+        self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
 
-        def forward(self, x):
-            x = rearrange(x, 'b (t A) emb -> b A (t emb)', emb=self.embed_size, t=self.num_frames)
-            x = self.projection(x)
-            x = x.permute(0, 2, 1)
-            x = self.fold(x)    #we get rid of the cls_token
-            return x
+    def forward(self, x):
+        x = rearrange(x, 'b (t A) emb -> b A (t emb)', emb=self.embed_size, t=self.num_frames)
+        x = self.projection(x)
+        x = x.permute(0, 2, 1)
+        x = self.fold(x)    #we get rid of the cls_token
+        return x
     
 class PrithviSegmModel(nn.Module):
     def __init__(self, backbone, seg_head):
@@ -199,7 +210,20 @@ def polygon_to_bbox(polygon, buffer=None):
     bounds[1], bounds[2] = bounds[2], bounds[1]
     return BoundingBox(*bounds, 0.0, 9.223372036854776e+18)
 
+class MultiChannelColorJitter(nn.Module):
+    def __init__(self, brightness=0.0, contrast=0.0, saturation=0.0, hue=0.0, p=1.0):
+        super(MultiChannelColorJitter, self).__init__()
+        self.color_jitter = K.ColorJitter(brightness, contrast, saturation, hue, p=p)
 
+    def forward(self, img):
+        assert img.shape[-3] % 3 == 0, "Number of channels must be a multiple of 3"
+
+        chunks = torch.chunk(img, img.shape[-3] // 3, dim=-3)
+        transformed_chunks = [self.color_jitter(chunk) for chunk in chunks]
+
+        transformed_img = torch.cat(transformed_chunks, dim=-3)
+        return transformed_img
+    
 """
 Training utils
 """
@@ -210,13 +234,13 @@ def do_train_cont(
         loss_f, 
         learning_rate = 1e-5,
         target_variable='C_id',
-        TempMAE = False,
+        Prithvi = False,
         ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     optimizer = Adam(model.parameters(), lr=learning_rate)
     train_loss = 0
     valid_loss = 0
-    max_dim = 5 if TempMAE else 4
+    max_dim = 5 if Prithvi else 4
     model.train()
     j = 0
     for loader in train_dataloader:
@@ -226,11 +250,14 @@ def do_train_cont(
         for batch in loader:
             bboxes = batch['bbox']
             imgs_tensor = batch['image']
+            #print("entrée : ", imgs_tensor.shape)
             imgs_tensor = imgs_tensor.type(torch.float32)
             labels = torch.tensor(batch['mask'], dtype = torch.int64)[:, 0]
             if len(imgs_tensor.shape) > max_dim:
                 ## data aug with kornia may create empty dim ?
                 imgs_tensor = imgs_tensor.squeeze(1)
+            if Prithvi:
+                imgs_tensor = torch.einsum('btchw->bcthw', imgs_tensor)
             do_forward = True
             #imgs_tensor, bboxes, labels, is_non_empty = remove_black_tiles(imgs_tensor, bboxes, labels)
             is_non_empty = True
@@ -238,7 +265,7 @@ def do_train_cont(
                 do_forward = False
             if do_forward:
                 imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
-                if TempMAE:
+                if Prithvi:
                     _, output, _ = model(imgs_tensor.to(device))
                 else:
                     output = model(imgs_tensor.to(device))
@@ -278,9 +305,8 @@ def do_train_cont(
             if do_forward:
                 imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
                 with torch.no_grad():
-                    if TempMAE:
+                    if Prithvi:
                         _, preds, _ = model(imgs_tensor.to(device))
-                        print("pred shape : ", preds.shape)
                     else:
                         preds = model(imgs_tensor.to(device))
                     list_y_pred_val += list(torch.flatten(preds.argmax(1)).detach().cpu().numpy())

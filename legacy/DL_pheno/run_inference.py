@@ -27,6 +27,7 @@ import torch.nn as nn
 import torchvision.transforms as T
 
 #local imports
+from samplers import MultipleGridGeoSampler
 from utils_segmentation import *
 #from Prithvi_run_inference import MaskedAutoencoderViT
 #from DOFA.models_dwv import vit_base_patch16
@@ -44,7 +45,7 @@ args = parser.parse_args()
 if __name__ == '__main__':
    
     config = load_config(args.config)
-
+    print(config)
     DL_dir = os.getcwd()
     #os.chdir(DL_dir)
 
@@ -56,27 +57,28 @@ if __name__ == '__main__':
     if model == 'dinov2':
         model_name = 'vit_base_patch14_dinov2'
 
-    shp_path = config['data']['shp_path']       #"data/Paracou/230511_species_id_full_buffer25m.shp"
-
-    pheno_path = config['data']['pheno_path']          # "data/Paracou/Synthese_Pheno_20230724.xlsx"
-
     out_dir = config['data']['output_dir']         #"data/outputs/rasters/small_zone_all_Paracou_dates_DOFA_stride14"
-    if not os.path.exists(outdir):
-        os.mkdir(outdir)
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
 
     band_indices = config['data']['band_indices']
     extent_file = config['inference']['extent_file']         #"data/Paracou/extent_Paracou.tif"
     num_classes = config['model']["num_classes"] + 1            # +1 for background class
     N_chan = config['data']['N_chan']
     Nb_dates = config['data']['N_dates']
+    if model=="Prithvi":
+        tubelet_size = config['model']['tubelet_size']
     sep_dates = False
+    stride = config['inference']['stride']
+    batch_size = config['inference']['batch_size']
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
     sampler_type = config['inference']['sampler']
 
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
-    img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions)]
+    img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file]
+    print(img_files)
     dates_data_df = pd.DataFrame({'img':img_files})
 
     """
@@ -90,7 +92,7 @@ if __name__ == '__main__':
 
         targSize = 224
         tile_size = 112
-        tot_chan = Nb_dates
+        tot_chan = N_chan
         sep_dates = True
 
         decoder_depth=8
@@ -102,7 +104,7 @@ if __name__ == '__main__':
         num_frames=Nb_dates
         num_heads=12
         patch_size=16
-        tubelet_size=1
+        tubelet_size=tubelet_size
 
         backbone = MaskedAutoencoderViT(
                     img_size=targSize,
@@ -123,7 +125,7 @@ if __name__ == '__main__':
 
         state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
 
-        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_frames=num_frames, tubelet_size=tubelet_size, num_classes=num_classes)
+        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_t=int(Nb_dates/tubelet_size), tubelet_size=tubelet_size, num_classes=num_classes)
 
         trained_model = PrithviSegmModel(backbone, head)
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
@@ -172,8 +174,11 @@ if __name__ == '__main__':
         trained_model.load_state_dict(d2, strict=False)
         trained_model.to(device)   
 
-    mean = [0.485*255]*tot_chan
-    std = [0.229*255]*tot_chan
+    print(trained_model)
+    #mean = [0.485*255]*tot_chan
+    #std = [0.229*255]*tot_chan
+    mean = [0.485*255, 0.456*255, 0.406*255] * Nb_dates if model!="Prithvi" else [0.485*255, 0.456*255, 0.406*255]
+    std = [0.229*255, 0.224*255, 0.225*255] * Nb_dates if model!="Prithvi" else [0.229*255, 0.224*255, 0.225*255]
 
     start = int(Nb_dates/2)
     end = len(dates_data_df) - int((Nb_dates-1)/2)
@@ -186,36 +191,46 @@ if __name__ == '__main__':
         ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
         #ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
         print(bb)
+    elif sampler_type == "roi":
+        selected_crowns = gpd.read_file(extent_file)
+        for i in range(len(selected_crowns)) :
+            if selected_crowns['geometry'][i].geom_type == 'MultiPolygon':
+                selected_crowns['geometry'][i] = selected_crowns['geometry'][i].geoms[0]
+    
+        list_rois = [polygon_to_bbox(poly, buffer=stride*0.05) for poly in selected_crowns['geometry']]         #buffer=37*0.25
+
     else:
         src = gpd.read_file(extent_file)
         bounds = src.bounds.iloc[0].tolist()
         ROI = BoundingBox(bounds[0], bounds[2], bounds[1], bounds[3], 0.0, 9.223372036854776e+18)
-    print(ROI)
+        #ROI = BoundingBox(bounds[0]+72, bounds[2]-72, bounds[1]+70, bounds[3]-70, 0.0, 9.223372036854776e+18)
+        print(ROI)
 
     og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
     og_img_meta = og_img.meta.copy()
 
 
-    for k in range(start, end):  
+    for k in range(start+1, end):  
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
         bb = inf_dataset.index.bounds
-        roi = ROI
 
-        stride = config['inference']['stride']
-        batch_size = config['inference']['batch_size']
         max_dim = 5 if model == "Prithvi" else 4
 
         print(dates_data_df['img'][k])
         
         tf = og_img_meta['transform']
 
-        blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float16)
+        blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float32)
         count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.uint8)
 
         if sampler_type == "grid":
+            roi = ROI
             sampler = GridGeoSampler(inf_dataset, size=tile_size, stride = stride, roi=roi)
+        
+        elif sampler_type=="roi":
+            sampler = MultipleGridGeoSampler(inf_dataset, size=tile_size, stride=stride, roi_bounds=list_rois)
 
         dataloader = DataLoader(
                 inf_dataset, 
@@ -232,6 +247,8 @@ if __name__ == '__main__':
             images = batch['image']
             if len(images.shape) > max_dim: # transforms can create a false dim ?
                 images = images.squeeze(1)
+            if model=="Prithvi":
+                images = torch.einsum('btchw->bcthw', images)
             batch_bboxes = batch['bbox']
             images = images.type(torch.float32)
             images = torch.nan_to_num(images, nan=0)
@@ -254,7 +271,6 @@ if __name__ == '__main__':
                                 tile_bb.minx, tile_bb.miny, tile_bb.maxx, tile_bb.maxy,
                                 transform=tf
                             )
-                            #print(tile)
                             tile = np.array(tile, dtype=np.float16)
                             blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += tile       #+=
                             count_canvas[int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += 1
@@ -264,8 +280,8 @@ if __name__ == '__main__':
                     print(f"An error occurred: {e}")
             i+=1
         
-        blank_data = np.array(blank_data, dtype=np.float32)
-        blank_data = np.array(blank_data/ np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
+        #blank_data = np.array(blank_data, dtype=np.float32)
+        blank_data = np.array(blank_data / np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
         min = np.min(blank_data[blank_data!=0])
         max = np.max(blank_data[blank_data!=0])
         blank_data = 255 * (blank_data - min) / (max-min)
