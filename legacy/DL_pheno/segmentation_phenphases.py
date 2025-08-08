@@ -79,7 +79,7 @@ if __name__ == '__main__':
     test_prop = config['training']['test_prop']
     freeze_backbone = config['training']['freeze_backbone']
 
-    os.chdir(os.path.dirname(img_dir))
+    #os.chdir(os.path.dirname(img_dir))
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
