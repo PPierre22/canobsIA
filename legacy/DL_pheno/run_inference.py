@@ -222,7 +222,7 @@ if __name__ == '__main__':
         
         tf = og_img_meta['transform']
 
-        blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float32)
+        blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float16)
         count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.uint8)
 
         if sampler_type == "grid":
@@ -281,7 +281,7 @@ if __name__ == '__main__':
             i+=1
         
         #blank_data = np.array(blank_data, dtype=np.float32)
-        blank_data = np.array(blank_data / np.where(count_canvas == 0, 1, count_canvas), dtype=np.float32)
+        blank_data = np.array(blank_data / np.where(count_canvas == 0, 1, count_canvas), dtype=np.float16)
         min = np.min(blank_data[blank_data!=0])
         max = np.max(blank_data[blank_data!=0])
         blank_data = 255 * (blank_data - min) / (max-min)

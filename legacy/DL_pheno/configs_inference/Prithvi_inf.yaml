@@ -1,6 +1,6 @@
 data:
-  img_dir: "Z:/users/HadrienTulet/DL_pheno/data/Paracou"
-  output_dir: "outputs/Paracou_Prithvi/"
+  img_dir: "D:/Phenologie/DL_Phenophases/data/Luki"
+  output_dir: "D:/Phenologie/DL_Phenophases/data/Luki/preds"
   N_chan: 3
   N_dates: 6
   band_indices: null
@@ -12,7 +12,7 @@ model:
   tubelet_size: 2
 
 inference:
-  extent_file: "Z:/users/HadrienTulet/230512_JB_crowns/230511_species_id_full.gpkg" #"D:/Phenologie/DL_Phenophases/data/Bouamir/Bouamir_crowns_2024_11_04_cropped.gpkg"   #"C:/Users/tulet/Downloads/inf_Paracou.gpkg"
+  extent_file: "D:/Phenologie/DL_Phenophases/data/Luki/arbres_fusionnes.gpkg"  #"Z:/users/HadrienTulet/230512_JB_crowns/230511_species_id_full.gpkg" #"D:/Phenologie/DL_Phenophases/data/Bouamir/Bouamir_crowns_2024_11_04_cropped.gpkg"   #"C:/Users/tulet/Downloads/inf_Paracou.gpkg"
   stride: 56
   sampler: "roi"
   batch_size: 4
