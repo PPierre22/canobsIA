@@ -1,0 +1,30 @@
+data:
+  crowns_path: "data/Mbalmayo/Mbalmayo_cronws_2023_09_25.shp"
+  img_dir: "data/Mbalmayo"
+  pheno_path: "data/Mbalmayo/labeling_file_Mbalmayo.xlsx"
+  output_dir: "outputs/"
+  N_chan: 3
+  N_dates: 3
+  leaf_prop_removed: 0.9
+  band_indices: null
+    
+model:
+  targSize: 224
+  tile_size: 112
+  patch_size: 16
+  architecture: "dinov3"
+  checkpoint: "Z:/users/HadrienTulet/dinov3/dinov3/weights/dinov3_vitl16_pretrain_sat493m-eadcf0ff.pth"
+  num_classes: 3
+  pretrained: true
+  
+training:
+  training_id: 1 
+  batch_size: 2
+  epochs: 50
+  learning_rate: 0.000005
+  optimizer: "adam"
+  seed: 10
+  test_prop: 0.2
+  N_entries: 1000
+  freeze_backbone: false
+  weights: [0.0001, 0.15, 0.40, 0.4499]

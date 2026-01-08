@@ -1,17 +1,17 @@
 data:
-  img_dir: "Z:/users/HadrienTulet/DL_pheno/data/inf"
-  output_dir: "outputs/"
+  img_dir: Z:/shared/PhenOBS_Africa/Mbalmayo/Mosa_rect_Oct2025
+  output_dir: "E:/pred_pheno_crowns_Mbalmayo/dinov2_3d3b_plantnet_aaa"
   N_chan: 3
   N_dates: 3
   band_indices: null
   
 model:
   architecture: "dinov2"
-  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
+  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/models_and_metrics/dinov2_3d3b_plantnet/trained_model_LFD_both_sites_dinov2_plantnet_best.pkl"
   num_classes: 3
 
 inference:
-  extent_file: "C:/Users/tulet/Downloads/inf_Paracou.gpkg"
+  extent_file: "D:/Phenologie/DL_Phenophases/data/Mbalmayo/Mbalmayo_crowns_2024_04_05_32632.gpkg"
   stride: 37
-  sampler: "grid"
-  batch_size: 1
+  sampler: "roi"
+  batch_size: 4

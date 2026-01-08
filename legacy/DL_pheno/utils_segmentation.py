@@ -55,18 +55,67 @@ class MultiDateRGBDataset(RasterDataset):
             #print(sample['image'].shape)
             #sample["image"] = torch.einsum('tchw->cthw', sample['image'])
         return sample  
+    
+
+class MultiDateROIDataset(RasterDataset):
+    is_image = True
+    
+    def __init__(self, filepaths, gdf, target_var, band_indices=None, crs = None, res = None, transforms=None, sep_dates=False):
+
+        super().__init__(paths=[filepaths[0]], crs=crs, res=res, transforms=transforms)
+
+        self.paths = filepaths
+        self.datasets = [rasterio.open(fp) for fp in filepaths]
+        self.band_indices = band_indices if band_indices is not None else None
+        self.sep_dates = sep_dates
+        self.gdf = gdf
+        self.target_var = target_var
+
+    def __getitem__(self, query):
+        gt = list(self.gdf.loc[self.gdf['bboxes']==query][self.target_var])[0]
+        #gt = self.gdf.iloc[idx][self.target_var]
+        tiles = []
+        for path in self.paths:
+            tile = self._merge_files([path], query, self.band_indexes)
+            if self.band_indices is not None : 
+                tile = tile[self.band_indices, :, :]
+            tiles.append(tile)
+        sample = {"crs": self.crs, "bbox": query, "gt": gt}
+        tiles = np.stack(tiles, axis=0)  # Shape: (num_dates, num_bands, tile_size, tile_size)
+        if not self.sep_dates :
+            shp = tiles.shape
+            tiles = tiles.reshape(shp[0]*shp[1], *shp[2:]) # Shape: (num_dates * num_bands, tile_size, tile_size)
+            sample['image'] = torch.tensor(tiles).to(self.dtype)
+            if self.transforms is not None:
+                sample = self.transforms(sample)
+
+        else:
+            tiles = torch.tensor(tiles).to(self.dtype)
+            #sample["image"] = torch.einsum('tchw->cthw', tiles)
+            sample["image"] = tiles
+            #print(sample['image'].shape)
+            if self.transforms is not None:
+                sample = self.transforms(sample)
+            #print(sample['image'].shape)
+            #sample["image"] = torch.einsum('tchw->cthw', sample['image'])
+        return sample  
+
+
 
 class MySegmentationModel(nn.Module):
-    def __init__(self, transformer_backbone, seg_head, DOFA = False, wavelengths = None):
+    def __init__(self, transformer_backbone, seg_head, DOFA = False, dinov3 = False, wavelengths = None):
         super(MySegmentationModel, self).__init__()
         self.transformer_backbone = transformer_backbone
         self.segmentation_head = seg_head
         self.DOFA = DOFA
+        self.dinov3 = dinov3
         self.wavelengths = wavelengths
         
     def forward(self, x):
         if self.DOFA:
             features = self.transformer_backbone.forward_features(x, wave_list=self.wavelengths)
+        elif self.dinov3:
+            features = self.transformer_backbone.forward_features(x)['x_norm_patchtokens']
         else:
             features = self.transformer_backbone.forward_features(x)
         output = self.segmentation_head(features)
@@ -93,17 +142,21 @@ class SegmHeadv2(nn.Module):
         return x
 
 class SegmHead(nn.Module):
-    def __init__(self, tile_size, patch_size, embed_size, num_classes):
+    def __init__(self, tile_size, patch_size, embed_size, num_classes, dinov3=False):
         super().__init__()
         self.patch_size = patch_size
         self.num_classes = num_classes
         self.projection = nn.Linear(embed_size, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
         self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
+        self.dinov3 = dinov3
     
     def forward(self, x):
         x = self.projection(x)
         x = x.permute(0, 2, 1)
-        x = self.fold(x[:, :, 1:])    #we get rid of the cls_token
+        if self.dinov3:
+            x = self.fold(x)
+        else:
+            x = self.fold(x[:, :, 1:])    #we get rid of the cls_token
         return x
 
 class PrithviHead(nn.Module):
@@ -203,10 +256,13 @@ def create_bbox_shp(long0, lat0, lat1, long1):
 def polygon_to_bbox(polygon, buffer=None):
     bounds = list(polygon.bounds)
     if buffer is not None:
-        bounds[0]-=buffer
-        bounds[1]-=buffer
-        bounds[2]+=buffer
-        bounds[3]+=buffer
+        if not isinstance(buffer, tuple):
+            buffer = (buffer, buffer)
+        buffx, buffy = buffer
+        bounds[0]-=buffx
+        bounds[1]-=buffy
+        bounds[2]+=buffx
+        bounds[3]+=buffy
     bounds[1], bounds[2] = bounds[2], bounds[1]
     return BoundingBox(*bounds, 0.0, 9.223372036854776e+18)
 
@@ -342,6 +398,123 @@ def do_train_cont(
             'bboxes':list_bbox,
             'metrics':classification_report(list_y_val, list_y_pred_val, labels=np.unique(list_y_val), output_dict=True)
             }
+    return out_dict
+
+def do_train_cont_classif(
+        train_dataloader, 
+        test_dataloader, 
+        model,
+        loss_f, 
+        learning_rate = 1e-5,
+        target_variable='C_id',
+        Prithvi = False,
+        ):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    optimizer = Adam(model.parameters(), lr=learning_rate)
+    train_loss = 0
+    valid_loss = 0
+    max_dim = 5 if Prithvi else 4
+    model.train()
+    j = 0
+    for loader in train_dataloader:
+        j+=1
+        print(j)
+        print(loader.dataset.paths)
+        for batch in loader:
+            bboxes = batch['bbox']
+            imgs_tensor = batch['image']
+            imgs_tensor = imgs_tensor.type(torch.float32)
+            labels = torch.tensor(batch['gt'], dtype = torch.int8)
+            if len(imgs_tensor.shape) > max_dim:
+                ## data aug with kornia may create empty dim ?
+                imgs_tensor = imgs_tensor.squeeze(1)
+            if Prithvi:
+                imgs_tensor = torch.einsum('btchw->bcthw', imgs_tensor)
+            do_forward = True
+            #imgs_tensor, bboxes, labels, is_non_empty = remove_black_tiles(imgs_tensor, bboxes, labels)
+            is_non_empty = True
+            if is_non_empty == False:
+                do_forward = False
+            if do_forward:
+                imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
+                if Prithvi:
+                    _, output, _ = model(imgs_tensor.to(device))
+                else:
+                    output = model(imgs_tensor.to(device))
+                loss = loss_f(output.float().to(device), labels.long().to(device))
+                if torch.isnan(loss).item():
+                    if len(train_loss)>0:
+                        train_loss.append(train_loss[-1])
+                else:
+                    train_loss += loss.item()
+
+                # Backpropagation
+                optimizer.zero_grad()
+                #loss.requires_grad = True
+                loss.backward()
+                optimizer.step()
+    len_train = len(train_dataloader)*loader.batch_size*len(loader)
+
+    list_y_pred_val = []
+    list_y_val = []
+    list_bbox = []
+
+    model.eval()
+    for loader in test_dataloader:
+        for batch in loader:
+            bboxes = batch['bbox']
+            imgs_tensor = batch['image']
+            labels = torch.tensor(batch['gt'], dtype = torch.int8)
+            b_size_test = imgs_tensor.shape[0]
+            ## data aug with kornia may create empty dim ?
+            if len(imgs_tensor.shape) > max_dim:
+                imgs_tensor = imgs_tensor.squeeze(1)
+            do_forward = True
+            #imgs_tensor, bboxes, labels, is_non_empty = remove_black_tiles(imgs_tensor, bboxes, labels)
+            if is_non_empty == False:
+                do_forward = False
+
+            if do_forward:
+                imgs_tensor = torch.nan_to_num(imgs_tensor, nan=0)
+                with torch.no_grad():
+                    if Prithvi:
+                        _, preds, _ = model(imgs_tensor.to(device))
+                    else:
+                        preds = model(imgs_tensor.to(device))
+                    list_y_pred_val += list(torch.flatten(preds.argmax(1)).detach().cpu().numpy())
+                    list_y_val += list(torch.flatten(labels).numpy())
+                    list_bbox += bboxes
+                    loss = loss_f(preds.float(), labels.long().to(device))
+
+                    if torch.isnan(loss).item():
+                        if len(valid_loss)>0:
+                            valid_loss.append(valid_loss[-1])
+                    else:
+                        valid_loss += loss.item()
+
+    len_val = len(test_dataloader)*loader.batch_size*len(loader)
+    print("Train len : ", len_train)
+    print("Val len : ", len_val)
+    train_loss /= len_train
+    valid_loss /= len_val
+    print(f"Avg loss Train: {train_loss:>4f} \t Avg loss Validation: {valid_loss:>4f}")
+     
+    print(classification_report(list_y_val, list_y_pred_val, labels=np.unique(list_y_val)))
+    print(confusion_matrix(list_y_val, list_y_pred_val, labels=np.unique(list_y_val)))
+    jacquard = JaccardIndex(task="multiclass", num_classes=np.unique(list_y_val).shape[0])
+    print("IOU : ", jacquard(torch.tensor(list_y_val), torch.tensor(list_y_pred_val)))
+    print("IOU by class : ", calculate_iou(list_y_pred_val, list_y_val, np.unique(list_y_val)))
+
+    out_dict = {
+            'model' : model,
+            'train_loss' : train_loss,
+            'valid_loss' : valid_loss,
+            'predictions' : list_y_pred_val,
+            'gt' : list_y_val,
+            'bboxes':list_bbox,
+            'metrics':classification_report(list_y_val, list_y_pred_val, labels=np.unique(list_y_val), output_dict=True)
+            }
+    return out_dict
 
 """
 Inference utils

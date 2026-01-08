@@ -175,6 +175,10 @@ if __name__ == '__main__':
         trained_model.to(device)   
 
     print(trained_model)
+
+    og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
+    og_img_meta = og_img.meta.copy()
+
     #mean = [0.485*255]*tot_chan
     #std = [0.229*255]*tot_chan
     mean = [0.485*255, 0.456*255, 0.406*255] * Nb_dates if model!="Prithvi" else [0.485*255, 0.456*255, 0.406*255]
@@ -197,7 +201,7 @@ if __name__ == '__main__':
             if selected_crowns['geometry'][i].geom_type == 'MultiPolygon':
                 selected_crowns['geometry'][i] = selected_crowns['geometry'][i].geoms[0]
     
-        list_rois = [polygon_to_bbox(poly, buffer=stride*0.05) for poly in selected_crowns['geometry']]         #buffer=37*0.25
+        list_rois = [polygon_to_bbox(poly, buffer=stride*0.05) for poly in selected_crowns['geometry']][:10]        #buffer=37*0.05
 
     else:
         src = gpd.read_file(extent_file)
@@ -206,11 +210,8 @@ if __name__ == '__main__':
         #ROI = BoundingBox(bounds[0]+72, bounds[2]-72, bounds[1]+70, bounds[3]-70, 0.0, 9.223372036854776e+18)
         print(ROI)
 
-    og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
-    og_img_meta = og_img.meta.copy()
 
-
-    for k in range(start+1, end):  
+    for k in range(start, end):  
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)

@@ -398,8 +398,16 @@ def export_on_map(
     gdf.to_file(fullpathname_cluster_shp, driver='ESRI Shapefile')
 
 
-def polygon_to_bbox(polygon):
+def polygon_to_bbox(polygon, buffer=None):
     bounds = list(polygon.bounds)
+    if buffer is not None:
+        if not isinstance(buffer, tuple):
+            buffer = (buffer, buffer)
+        buffx, buffy = buffer[0], buffer[1]
+        bounds[0]-=buffx
+        bounds[1]-=buffy
+        bounds[2]+=buffx
+        bounds[3]+=buffy
     bounds[1], bounds[2] = bounds[2], bounds[1]
     return BoundingBox(*bounds, 0.0, 9.223372036854776e+18)
 
