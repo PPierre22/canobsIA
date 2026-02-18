@@ -1,18 +1,18 @@
 data:
-  img_dir: "D:/Phenologie/DL_Phenophases/data/Luki"
-  output_dir: "D:/Phenologie/DL_Phenophases/data/Luki/preds"
+  img_dir: D:/Phenologie/DL/data/Mbalmayo
+  output_dir: "D:/Phenologie/DL/outputs/Mbalmayo_first_dates_rectOct2025"
   N_chan: 3
   N_dates: 6
   band_indices: null
   
 model:
   architecture: "Prithvi"
-  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/trained_model_Prithvi_LFD_6d3btub2_best.pkl"
+  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/models_and_metrics/Prithvi_6d3btub2/trained_model_Prithvi_LFD_6d3btub2_best.pkl"
   num_classes: 3
   tubelet_size: 2
 
 inference:
-  extent_file: "D:/Phenologie/DL_Phenophases/data/Luki/arbres_fusionnes.gpkg"  #"Z:/users/HadrienTulet/230512_JB_crowns/230511_species_id_full.gpkg" #"D:/Phenologie/DL_Phenophases/data/Bouamir/Bouamir_crowns_2024_11_04_cropped.gpkg"   #"C:/Users/tulet/Downloads/inf_Paracou.gpkg"
+  extent_file: "D:/Phenologie/DL/Mbalmayo_crowns_D_0212.gpkg"
   stride: 56
   sampler: "roi"
-  batch_size: 4
+  batch_size: 64

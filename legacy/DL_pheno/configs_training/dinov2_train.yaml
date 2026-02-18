@@ -8,7 +8,6 @@ data:
   leaf_prop_removed: 0.9
   band_indices: null
   
-  
 model:
   targSize: 518
   tile_size: 74

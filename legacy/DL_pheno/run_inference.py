@@ -25,6 +25,7 @@ from torchgeo.transforms import AugmentationSequential
 import torch
 import torch.nn as nn
 import torchvision.transforms as T
+import time
 
 #local imports
 from samplers import MultipleGridGeoSampler
@@ -43,7 +44,6 @@ args = parser.parse_args()
 
 
 if __name__ == '__main__':
-   
     config = load_config(args.config)
     print(config)
     DL_dir = os.getcwd()
@@ -77,7 +77,7 @@ if __name__ == '__main__':
     sampler_type = config['inference']['sampler']
 
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
-    img_files = [file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file]
+    img_files = sorted([file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file])
     print(img_files)
     dates_data_df = pd.DataFrame({'img':img_files})
 
@@ -146,7 +146,7 @@ if __name__ == '__main__':
             wavelengths = [0.665, 0.56, 0.49]*Nb_dates if N_chan==3 else [0.56]*tot_chan                                    #[0.665, 0.56, 0.49, 0.665, 0.56, 0.49, 0.665, 0.56, 0.49]
 
         targSize = 224    #config['model']["img_size"]    #224
-        tile_size = 112
+        tile_size = stride     #112
 
         model_backbone = vit_base_patch16(global_pool=False, img_size=224)
         head = SegmHead(tile_size, 8, 768, num_classes)
@@ -176,8 +176,6 @@ if __name__ == '__main__':
 
     print(trained_model)
 
-    og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][0]))
-    og_img_meta = og_img.meta.copy()
 
     #mean = [0.485*255]*tot_chan
     #std = [0.229*255]*tot_chan
@@ -201,7 +199,7 @@ if __name__ == '__main__':
             if selected_crowns['geometry'][i].geom_type == 'MultiPolygon':
                 selected_crowns['geometry'][i] = selected_crowns['geometry'][i].geoms[0]
     
-        list_rois = [polygon_to_bbox(poly, buffer=stride*0.05) for poly in selected_crowns['geometry']][:10]        #buffer=37*0.05
+        list_rois = [polygon_to_bbox(poly, buffer=stride*0.05) for poly in selected_crowns['geometry']]        #buffer=37*0.05
 
     else:
         src = gpd.read_file(extent_file)
@@ -210,8 +208,7 @@ if __name__ == '__main__':
         #ROI = BoundingBox(bounds[0]+72, bounds[2]-72, bounds[1]+70, bounds[3]-70, 0.0, 9.223372036854776e+18)
         print(ROI)
 
-
-    for k in range(start, end):  
+    for k in range(start, end): #end
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
@@ -220,6 +217,8 @@ if __name__ == '__main__':
         max_dim = 5 if model == "Prithvi" else 4
 
         print(dates_data_df['img'][k])
+        og_img = rasterio.open(os.path.join(img_dir, dates_data_df['img'][k]))
+        og_img_meta = og_img.meta.copy()
         
         tf = og_img_meta['transform']
 
@@ -273,7 +272,7 @@ if __name__ == '__main__':
                                 transform=tf
                             )
                             tile = np.array(tile, dtype=np.float16)
-                            blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += tile       #+=
+                            blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += tile
                             count_canvas[int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += 1
                         del label
                         del batch_bboxes
@@ -286,10 +285,12 @@ if __name__ == '__main__':
         min = np.min(blank_data[blank_data!=0])
         max = np.max(blank_data[blank_data!=0])
         blank_data = 255 * (blank_data - min) / (max-min)
+        blank_data = np.array(blank_data, dtype=np.uint8)
         blank_data[:, count_canvas==0] = 255
 
         og_img_meta['count'] = config['model']["num_classes"]
         og_img_meta['dtype'] = 'uint8'
+        og_img_meta['nodata'] = 255
         new_meta, im_inf_red = fix_metadata(blank_data, og_img_meta)
 
         if og_img_meta['count'] == 3 :

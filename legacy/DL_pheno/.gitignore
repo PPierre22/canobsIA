@@ -12,3 +12,6 @@ models/*
 DOFA/*
 __pycache__/*
 data_prep.py
+outputs/metrics.xlsx
+configs_inference/*
+configs_training/*
