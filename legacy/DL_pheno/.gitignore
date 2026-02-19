@@ -6,12 +6,16 @@ classif_pheno.clr
 classif_pheno_mask.clr
 outputs/*
 segmentation_phenophases.ipynb
+utils_inference.ipynb
 dinov3_test.ipynb
 bad_preds/*
 models/*
 DOFA/*
+demo.ipynb
 __pycache__/*
 data_prep.py
+utils.py
+utils_segm.py
 outputs/metrics.xlsx
 configs_inference/*
 configs_training/*
