@@ -24,7 +24,6 @@ training:
   learning_rate: 0.001
   optimizer: "adam"
   seed: 10
-  dataloader_workers: 0
   test_prop: 0.2
   N_entries: 1000
   freeze_backbone: false
