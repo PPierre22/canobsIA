@@ -30,6 +30,7 @@ import yaml
 import warnings
 warnings.filterwarnings("ignore")
 #from DOFA.models_dwv import vit_base_patch16
+#from skysense.models.swin_transformer_v2 import SwinTransformerV2
 from samplers import RandomInsideRoiGeoSampler, RoiGeoSampler, MultipleGridGeoSampler
 from utils_segmentation import *
 
@@ -50,7 +51,7 @@ if __name__ == '__main__':
 
     model_name = config['model']['architecture']
 
-    assert model_name in ['dinov2', 'Prithvi', 'DOFA', 'dinov3']
+    assert model_name in ['dinov2', 'Prithvi', 'DOFA', 'dinov3', 'swinV2']
     img_dir = config['data']['img_dir']     #"data/Paracou"
 
     if model_name == 'dinov2':
@@ -148,8 +149,8 @@ if __name__ == '__main__':
     dates = list(merged_df_full_Par.columns[15:80])
     dates = [str(date).replace("-", "") for date in dates]
     merged_df_full_Par.columns = list(merged_df_full_Par.columns[:15]) + dates + list(merged_df_full_Par.columns[80:])
-    img_globs = [f'{str(date).replace('-', '')}_ORTHO_aligned_global.tif' for date in dates]
-    mask_paths = [f'{img_glob.split('.')[0]}_mask_LDF.tif' for img_glob in img_globs]
+    img_globs = [f"{str(date).replace('-', '')}_ORTHO_aligned_global.tif" for date in dates]
+    mask_paths = [f"{img_glob.split('.')[0]}_mask_LDF.tif" for img_glob in img_globs]
 
     dates_data_df_Par = pd.DataFrame({'dates':dates, 'img':img_globs, 'mask':mask_paths})
     dates_data_df_Par = dates_data_df_Par[~dates_data_df_Par['dates'].isin(["20210517", "20220717"])]
@@ -158,6 +159,36 @@ if __name__ == '__main__':
     merged_dfs = [merged_df_full_Mbal, merged_df_full_Par]
     data_df = [dates_data_df_Mbal, dates_data_df_Par]
 
+    class SegmHead(nn.Module):
+        def __init__(self, tile_size, patch_size, embed_size, num_classes, dinov3=False):
+            super().__init__()
+            self.patch_size = patch_size
+            self.num_classes = num_classes
+            self.projection = nn.Linear(embed_size, patch_size * patch_size * num_classes)      # after : num_patchs * logits d'un patch 1 dim (on garde la location des patchs)
+            self.fold = nn.Fold(output_size=(tile_size, tile_size), kernel_size=patch_size, stride=patch_size)
+            self.dinov3 = dinov3
+        
+        def forward(self, x):
+            x = x[0]
+            x = x.reshape(x.shape[0], x.shape[1], -1)
+            x = x.permute(0, 2, 1)
+            x = self.projection(x)
+            x = x.permute(0, 2, 1)
+            x = self.fold(x)
+            return x
+        
+    class MySegmentationModel(nn.Module):
+        def __init__(self, transformer_backbone, seg_head):
+            super(MySegmentationModel, self).__init__()
+            self.transformer_backbone = transformer_backbone
+            self.segmentation_head = seg_head
+
+        def forward(self, x):
+            features = self.transformer_backbone.forward(x)
+            output = self.segmentation_head(features)
+            
+            return output  
+        
     """
     Chargement et configuration des modèles
     """
@@ -303,8 +334,23 @@ if __name__ == '__main__':
             param.requires_grad = True
         model = MySegmentationModel(model_backbone, head, dinov3=True)
 
-        model.to(device)   
-        
+        model.to(device)
+
+    elif model_name=="swinV2" :
+        targSize = 224
+        num_classes = 4
+        tot_chan = Nb_dates * N_chan
+
+        checkpoint = torch.load('models/Skysense/skysense_model_backbone_hr.pth')
+        checkpoint = {k.replace('backbone.', ''): v for k, v in checkpoint.items() if k.startswith('backbone.')}
+        swinv2_model = SwinTransformerV2(**dict(arch='small'), window_size=7)
+        swinv2_model.patch_embed.projection = nn.Conv2d(tot_chan, 96,
+            kernel_size=(4, 4), stride=(4, 4))
+        swinv2_model.load_state_dict(checkpoint, strict=False)
+        # missing_keys=['stages.0.blocks.0.attn.w_msa.relative_coords_table', ...], unexpected_keys=['mask_token']
+        head = SegmHead(112, 16, 768, num_classes)              # tile_size, patch_size, embed_size, num_classes
+        model = MySegmentationModel(swinv2_model, head)
+        model = model.cuda()
 
     """
     Création des datasest / dataloaders
@@ -315,7 +361,9 @@ if __name__ == '__main__':
     mean = [0.485*255, 0.456*255, 0.406*255] * Nb_dates if model_name!="Prithvi" else [0.485*255, 0.456*255, 0.406*255]
     std = [0.229*255, 0.224*255, 0.225*255] * Nb_dates if model_name!="Prithvi" else [0.229*255, 0.224*255, 0.225*255]
     print(mean)
-    torch.manual_seed(config['training']['seed'])
+    SEED = config['training']['seed']
+    torch.manual_seed(SEED)
+    np.random.seed(SEED)
 
     list_lab = []
 
@@ -329,7 +377,7 @@ if __name__ == '__main__':
     train_dataloaders = []
     test_dataloaders = []
 
-    img_dirs = ["data/mbalmayo", "data/Paracou"]
+    img_dirs = ["data/Mbalmayo", "data/Paracou"]
 
     for i in range(len(data_df)) :
         img_dir = img_dirs[i]

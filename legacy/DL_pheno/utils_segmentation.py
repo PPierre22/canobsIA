@@ -172,7 +172,7 @@ class PrithviHead(nn.Module):
         p = self.backbone.patch_embed.patch_size[0]
         num_p = self.backbone.patch_embed.img_size[0] // p
         tub = self.backbone.patch_embed.tubelet_size 
-        x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)   # (Nb total classes, embed_size)  => (hauteur tot, largeur tot, Nb total canaux)
+        x = rearrange(x, 'b (t h w) (tub p q c) -> b (h p) (w q) (c t tub)', h=num_p, w=num_p, tub=tub, p=p, q=p)   # (Nb total patchs, embed_size)  => (hauteur tot, largeur tot, Nb total canaux)
         x = self.linear1(x)
         x = rearrange(x, 'b (h p) (w q) N -> b N (h p w q)', h=num_p, w=num_p, p=p, q=p, N=self.num_classes)            #   => N classes 
         x = self.linear2(x)
@@ -193,7 +193,7 @@ class PrithviHeadv2(nn.Module):
         x = rearrange(x, 'b (t A) emb -> b A (t emb)', emb=self.embed_size, t=self.num_frames)
         x = self.projection(x)
         x = x.permute(0, 2, 1)
-        x = self.fold(x)    #we get rid of the cls_token
+        x = self.fold(x)
         return x
     
 class PrithviSegmModel(nn.Module):
@@ -211,6 +211,15 @@ class PrithviSegmModel(nn.Module):
 """
 General utils
 """
+class DictTransform(nn.Module):
+    def __init__(self, transforms):
+        super().__init__()
+        self.transforms = transforms
+
+    def forward(self, sample):
+        sample['image'] = self.transforms(sample['image'])
+        return sample
+        
 def intersects_with_img(roi, file_list):
     res = False
     for file in file_list:
