@@ -10,6 +10,7 @@ bad_preds/*
 models/*
 DOFA/*
 vjepa/*
+vjepa2/
 *.png
 settings.json
 __pycache__/*

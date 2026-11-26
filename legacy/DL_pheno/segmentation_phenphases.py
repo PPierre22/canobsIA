@@ -364,13 +364,13 @@ if __name__ == '__main__':
 
     list_lab = []
 
-    transform = AugmentationSequential(T.Resize((targSize, targSize)),
+    transforms = AugmentationSequential(T.Resize((targSize, targSize)),
                                     T.Normalize(mean=mean, std=std),
                                     K.RandomHorizontalFlip(p=0.5),
                                     K.RandomVerticalFlip(p=0.5),
                                     MultiChannelColorJitter(0.2, 0.2, 0.2, 0.0, p=1.0),
                                     #K.ColorJitter(0.2, 0.2, 0.2, 0.0, p=0.8),
-                                    data_keys=["image"])
+                                    data_keys=["image", "mask"])
     train_dataloaders = []
     test_dataloaders = []
 
@@ -423,7 +423,7 @@ if __name__ == '__main__':
             mask_dataset = CustomMaskDataset(os.path.dirname(mask_path))
             dataset = img_dataset & mask_dataset
             
-            dataset.transforms = transform
+            dataset.transforms = transforms
 
             N_entries = config['training']['N_entries']
             if N_entries is None:

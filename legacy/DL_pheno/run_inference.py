@@ -220,13 +220,9 @@ if __name__ == '__main__':
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=DictTransform(AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])), sep_dates=sep_dates)
         transformer = Transformer.from_crs(src.crs, inf_dataset.crs, always_xy=True)
-        #print("bounds_box : ", (bounds[0]+1000, bounds[1]+1000, bounds[2]-1000, bounds[3]-1000))
-        #print("box : ", box(bounds[0]+1000, bounds[1]+1000, bounds[2]-1000, bounds[3]-1000))
         #ROI = transform(transformer.transform, box(bounds[0]+1000, bounds[1]+1000, bounds[2]-1000, bounds[3]-1000))
         #ROI = BoundingBox(bounds[0]+1200, bounds[2]-1200, bounds[1]+1200, bounds[3]-1200, 0.0, 9.223372036854776e+18)
-        print("geom : ", src.geometry.iloc[0])
         ROI = transform(transformer.transform, src.geometry.iloc[0]) 
-        print("ROI : ", ROI)
 
     for k in range(start, end): #end
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
