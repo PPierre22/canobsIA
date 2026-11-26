@@ -364,8 +364,8 @@ if __name__ == '__main__':
 
     list_lab = []
 
-    transforms = AugmentationSequential(T.Resize((targSize, targSize)),
-                                    T.Normalize(mean=mean, std=std),
+    transforms = AugmentationSequential(K.Resize((targSize, targSize)),
+                                    K.Normalize(mean=mean, std=std),
                                     K.RandomHorizontalFlip(p=0.5),
                                     K.RandomVerticalFlip(p=0.5),
                                     MultiChannelColorJitter(0.2, 0.2, 0.2, 0.0, p=1.0),
