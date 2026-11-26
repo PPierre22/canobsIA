@@ -5,11 +5,13 @@ old_raster_dataset.py
 classif_pheno.clr
 classif_pheno_mask.clr
 outputs/*
+deciduoussness_maps/
 bad_preds/*
 models/*
 DOFA/*
 vjepa/*
 *.png
+settings.json
 __pycache__/*
 data_prep.py
 utils.py

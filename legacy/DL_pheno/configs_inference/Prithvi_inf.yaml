@@ -1,18 +1,21 @@
 data:
-  img_dir: D:/Phenologie/DL/data/Mbalmayo
-  output_dir: "D:/Phenologie/DL/outputs/Mbalmayo_first_dates_rectOct2025"
+  img_dir: D:/Phenologie/aaaa  #☺"Z:/shared/PhenOBS_Africa/Loundoungou/mosa_rect" #Z:/shared/PhenOBS_Africa/Mbalmayo/Mosa_rect_Oct2025 #
+  output_dir: "D:/Phenologie/aa"   #"E:/pred_pheno_crowns_Mbalmayo/Mbalmayo_modRectOct25_datesRectOct25"  #
   N_chan: 3
   N_dates: 6
   band_indices: null
   
 model:
   architecture: "Prithvi"
-  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/models_and_metrics/Prithvi_6d3btub2/trained_model_Prithvi_LFD_6d3btub2_best.pkl"
+  checkpoint: "Z:/users/HadrienTulet/DL_pheno/data/outputs/models_and_metrics/Prithvi_6d3b_mod2_tile224/trained_model_Prithvi_newhead_6d3btub2_rectOct25_mod2_tile224_best.pkl"  #"Z:/users/HadrienTulet/DL_pheno/data/outputs/models_and_metrics/Prithvi6d3b_headv3/trained_model_Prithvi_newhead_6d3btub2_rectOct25_best.pkl"
   num_classes: 3
   tubelet_size: 2
 
 inference:
-  extent_file: "D:/Phenologie/DL/Mbalmayo_crowns_D_0212.gpkg"
+  extent_file: "D:/Phenologie/aa/inf_Mbalmayo.gpkg"   #"C:/Users/tulet/Downloads/inf_Paracou_small.gpkg"  #"C:/Users/U051-U219/Downloads/Inf_Loundoungou.gpkg"    #"D:/Phenologie/DL/Mbalmayo_crowns_D_0212.gpkg"     #"E:/pred_pheno_crowns_Mbalmayo/Mbalmayo_crowns_D_0212.gpkg"
   stride: 56
   sampler: "roi"
-  batch_size: 64
+  batch_size: 4
+
+misc:
+  suffix: "gauss_mod2_tile224"

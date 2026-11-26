@@ -97,10 +97,7 @@ if __name__ == '__main__':
     crowns_df = gpd.read_file(shp_path)  
     crowns_df = crowns_df.loc[crowns_df['geometry']!=None]
     crowns_df.index = [i for i in range(len(crowns_df))]
-    for i in range(len(crowns_df)) :
-        if crowns_df['geometry'][i].geom_type == 'MultiPolygon':                #TODO : faire un truc plus clean pour les multipolygon
-            crowns_df['geometry'][i] = crowns_df['geometry'][i].geoms[0]
-    crowns_df['geom_crowns'] = [shapes for shapes in crowns_df.geometry]
+    crowns_df['geom_crowns'] = [shapes if shapes.geom_type != 'MultiPolygon' else shapes.geoms[0] for shapes in crowns_df.geometry]  #TODO : cleaner method to get rid of multipolygons
     crowns_df['geom_crowns'] = [Polygon([crs_transformer.transform(y, x) for x, y in poly.exterior.coords]) for poly in crowns_df['geom_crowns']] 
 
     pheno_df = pd.read_excel(pheno_path, sheet_name = 'Sheet1')
@@ -387,9 +384,7 @@ if __name__ == '__main__':
         end = len(dates_data_df) - int((Nb_dates-1)/2)
         for k in range(start, end):   
             filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-            print("filepaths : ", filepaths)
             date = dates_data_df['dates'][k]
-            print(date)
 
             sel_df = merged_df_full.loc[merged_df_full[date].isin(['L', 'D', 'F'])]
             sel_df = sel_df[['geometry', 'bboxes', 'geom_crowns', date]]
@@ -436,13 +431,16 @@ if __name__ == '__main__':
 
             train_indexes, test_indexes = train_test_split(np.array([k for k in range(len(sel_df))]), test_size = test_prop)
             train_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*(1-test_prop)), rois = sel_df['bboxes'][train_indexes])     #length=len(sel_df)    #int(N_entries*(1-test_prop))
-            test_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])              #int(N_entries*test_prop)
+            #test_sampler = RandomInsideRoiGeoSampler(dataset, size=tile_size, length=int(1.25 * len(sel_df)*test_prop), rois = sel_df['bboxes'][test_indexes])              #int(N_entries*test_prop)
+            test_sampler = MultipleGridGeoSampler(dataset, size = tile_size, stride = tile_size, roi_bounds = sel_df['bboxes'][test_indexes])
             #train_sampler = RandomGeoSampler(dataset, size=tile_size, length=len(sel_df))
             #test_sampler = RandomGeoSampler(dataset, size=tile_size, length=int(len(sel_df)/4))
 
             train_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=train_sampler, collate_fn=stack_samples, shuffle=False)
             test_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=test_sampler, collate_fn=stack_samples, shuffle=False)
-            print(len(train_dataloader))
+            print("len test indices : ", len(test_indexes))
+            print("len train indices : ", len(train_indexes))
+            print((len(train_dataloader), len(test_dataloader)))
             train_dataloaders.append(train_dataloader)
             test_dataloaders.append(test_dataloader)
     

@@ -19,12 +19,12 @@ model:
   pretrained: true
 
 training:
-  training_id: 0
+  training_id: 1
   seed: 10
   test_prop: 0.2
   freeze_backbone: True
   N_entries: 1000
-  weights: null
+  weights: [0.0001, 0.15, 0.40, 0.4499]
   batch_size: 2
   optimizer: "adam"
   learning_rate: 0.001

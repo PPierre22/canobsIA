@@ -12,6 +12,7 @@ from torch.optim import Adam
 from sklearn.metrics import classification_report, confusion_matrix
 from torchmetrics import JaccardIndex
 from shapely import Polygon
+from tqdm import tqdm
 from collections import defaultdict
 
 """
@@ -196,17 +197,71 @@ class PrithviHeadv2(nn.Module):
         x = self.fold(x)
         return x
     
+class PrithviHeadv3(nn.Module):         # works if you use decoder with embed_dim = 1536
+    def __init__(self, backbone, in_chans, targSize, tileSize, num_t, tubelet_size, num_classes):
+        super().__init__()
+        self.num_classes = num_classes
+        self.backbone = backbone
+        self.tileSize = tileSize
+        self.p = self.backbone.patch_embed.patch_size[0]
+        self.num_p = self.backbone.patch_embed.img_size[0] // self.p
+        self.tub = self.backbone.patch_embed.tubelet_size
+        self.linear1 = nn.Linear(tubelet_size*num_t*in_chans, num_classes)         # Nb total canaux, num_classes
+        self.linear2 = nn.Linear(self.p**2, (self.tileSize//self.num_p)**2)
+
+    def forward(self, x):
+        x = rearrange(x, 'b (t h w) (tub p q c) -> b (h w) (p q) (c t tub)', h=self.num_p, w=self.num_p, tub=self.tub, p=self.p, q=self.p)   # (Nb total patchs, embed_size)  => (hauteur tot, largeur tot, Nb total canaux)
+        x = self.linear1(x)
+        x = rearrange(x, 'b (h w) (p q) N -> b N (h w) (p q)', h=self.num_p, w=self.num_p, p=self.p, q=self.p, N=self.num_classes)            #   => N classes 
+        x = self.linear2(x)
+        x = rearrange(x, 'b N (h w) (pTile qTile) -> b N (h pTile) (w qTile)', h=self.num_p, w=self.num_p, pTile=self.tileSize//self.num_p, qTile=self.tileSize//self.num_p, N=self.num_classes)
+        return x
+
+class PrithviHeadv4(nn.Module): 
+    def __init__(self, backbone, tileSize, num_t, num_classes):
+        super().__init__()
+        self.num_classes = num_classes
+        self.backbone = backbone
+        self.tileSize = tileSize
+        self.p = self.backbone.patch_embed.patch_size[0]
+        self.num_p = self.backbone.patch_embed.img_size[0] // self.p
+        embed_size = backbone.patch_embed.proj.out_channels
+        self.linear1 = nn.Linear(int(num_t * embed_size / (self.p)**2), num_classes)         # Nb total canaux, num_classes
+        #self.linear2 = nn.Linear(self.p**2, (self.tileSize//self.num_p)**2)
+
+    def forward(self, x):
+
+        x = rearrange(x, 'b (t h w) (p q A) -> b (h w) (p q) (t A)', h=self.num_p, w=self.num_p, p=self.p, q=self.p)   # (Nb total patchs, embed_size)  => (hauteur tot, largeur tot, Nb total canaux)
+        x = self.linear1(x)
+        x = rearrange(x, 'b (h w) (p q) N -> b N (h w) (p q)', h=self.num_p, w=self.num_p, p=self.p, q=self.p, N=self.num_classes)            #   => N classes 
+        #x = self.linear2(x)
+        x = rearrange(x, 'b N (h w) (pTile qTile) -> b N (h pTile) (w qTile)', h=self.num_p, w=self.num_p, pTile=self.tileSize//self.num_p, qTile=self.tileSize//self.num_p, N=self.num_classes)
+        return x
+    
+
 class PrithviSegmModel(nn.Module):
     def __init__(self, backbone, seg_head):
         super().__init__()
         self.backbone = backbone
         self.segmentation_head = seg_head
 
-    def forward(self, x, mask_ratio=0.75):
+    def forward(self, x, mask_ratio=0.0):
         loss, features, mask = self.backbone(x, mask_ratio)
         logits = self.segmentation_head(features)
 
         return loss, logits, mask
+    
+class PrithviSegmModelv2(nn.Module):
+    def __init__(self, backbone, seg_head):
+        super().__init__()
+        self.backbone = backbone
+        self.segmentation_head = seg_head
+
+    def forward(self, x):
+        latent, mask, ids_restore = self.backbone.forward_encoder(x, mask_ratio=0.0)
+        latent = latent[:, 1:, :]                             
+        latent = torch.gather(latent, 1, ids_restore.unsqueeze(-1).expand(-1, -1, latent.shape[-1]))  
+        return mask, self.segmentation_head(latent), mask
 
 """
 General utils
@@ -308,7 +363,7 @@ def do_train_cont(
     max_dim = 5 if Prithvi else 4
     model.train()
     j = 0
-    for loader in train_dataloader:
+    for loader in tqdm(train_dataloader):
         j+=1
         print(j)
         print(loader.dataset.datasets[0].paths)
@@ -353,7 +408,7 @@ def do_train_cont(
     list_bbox = []
 
     model.eval()
-    for loader in test_dataloader:
+    for loader in tqdm(test_dataloader):
         for batch in loader:
             bboxes = batch['bbox']
             imgs_tensor = batch['image']

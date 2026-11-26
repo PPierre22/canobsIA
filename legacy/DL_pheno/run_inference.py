@@ -14,6 +14,7 @@ from shapely.geometry import Polygon
 import numpy as np
 import geopandas as gpd
 import pandas as pd
+import re
 import rasterio
 
 # DL imports
@@ -21,7 +22,10 @@ import timm
 from torch.utils.data import DataLoader
 from torchgeo.datasets import stack_samples, BoundingBox
 from torchgeo.samplers import GridGeoSampler
-from torchgeo.transforms import AugmentationSequential
+from shapely.geometry import box
+from kornia.augmentation import AugmentationSequential
+from pyproj import Transformer
+from shapely.ops import transform
 import torch
 import torch.nn as nn
 import torchvision.transforms as T
@@ -37,6 +41,13 @@ def load_config(file_path):
     with open(file_path, 'r') as file:
         config = yaml.safe_load(file)
     return config
+
+def make_gaussian_window(grid_size=37, sigma_frac=0.5):
+    coords = np.arange(grid_size) - (grid_size - 1) / 2.0
+    sigma = sigma_frac * (grid_size / 2.0)
+    g1d = np.exp(-(coords ** 2) / (2 * sigma ** 2))
+    window2d = np.outer(g1d, g1d)
+    return window2d.astype(np.float32)
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--config', type=str, default = "config.yaml")
@@ -125,12 +136,12 @@ if __name__ == '__main__':
 
         state_dict = torch.load(config['model']['checkpoint'])          #"Z:\users\HadrienTulet\DL_pheno\data\outputs\trained_model_TempMAE_LFD_3d3b.pkl"
 
-        head = PrithviHead(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_t=int(Nb_dates/tubelet_size), tubelet_size=tubelet_size, num_classes=num_classes)
-
-        trained_model = PrithviSegmModel(backbone, head)
+        # head = PrithviHeadv3(backbone, targSize=targSize, tileSize=tile_size, in_chans=in_chans, num_t=int(Nb_dates/tubelet_size), tubelet_size=tubelet_size, num_classes=num_classes)
+        head = PrithviHeadv4(backbone, tileSize=tile_size, num_t=int(Nb_dates/tubelet_size), num_classes=num_classes)
+        trained_model = PrithviSegmModelv2(backbone, head)
         trained_model.backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
                     kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
-        trained_model.load_state_dict(state_dict, strict=False)
+        trained_model.load_state_dict(state_dict, strict=True)
         trained_model.to(device)
 
 
@@ -188,7 +199,7 @@ if __name__ == '__main__':
     if extent_file is None :
         k = int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
-        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
+        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=DictTransform(AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])), sep_dates=sep_dates)
         bb = inf_dataset.index.bounds
         ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
         #ROI = BoundingBox(bb[0]+625, bb[1]-700, bb[2]+450, bb[3]-625, bb[4], bb[5])
@@ -203,16 +214,26 @@ if __name__ == '__main__':
 
     else:
         src = gpd.read_file(extent_file)
-        bounds = src.bounds.iloc[0].tolist()
-        ROI = BoundingBox(bounds[0], bounds[2], bounds[1], bounds[3], 0.0, 9.223372036854776e+18)
-        #ROI = BoundingBox(bounds[0]+72, bounds[2]-72, bounds[1]+70, bounds[3]-70, 0.0, 9.223372036854776e+18)
-        print(ROI)
+        #bounds = src.bounds.iloc[0].tolist()
+        #print("bounds : ", bounds)
+        k = int(Nb_dates/2)     # First date to serve as reference of BondingBox of study site           #14
+        filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
+        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=DictTransform(AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])), sep_dates=sep_dates)
+        transformer = Transformer.from_crs(src.crs, inf_dataset.crs, always_xy=True)
+        #print("bounds_box : ", (bounds[0]+1000, bounds[1]+1000, bounds[2]-1000, bounds[3]-1000))
+        #print("box : ", box(bounds[0]+1000, bounds[1]+1000, bounds[2]-1000, bounds[3]-1000))
+        #ROI = transform(transformer.transform, box(bounds[0]+1000, bounds[1]+1000, bounds[2]-1000, bounds[3]-1000))
+        #ROI = BoundingBox(bounds[0]+1200, bounds[2]-1200, bounds[1]+1200, bounds[3]-1200, 0.0, 9.223372036854776e+18)
+        print("geom : ", src.geometry.iloc[0])
+        ROI = transform(transformer.transform, src.geometry.iloc[0]) 
+        print("ROI : ", ROI)
 
     for k in range(start, end): #end
         filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
         print("filepaths : ", filepaths)
-        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"]), sep_dates=sep_dates)
-        bb = inf_dataset.index.bounds
+        inf_dataset = MultiDateRGBDataset(filepaths, band_indices=band_indices, transforms=DictTransform(AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])), sep_dates=sep_dates)
+        #bb = inf_dataset.index.bounds
+        #ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
 
         max_dim = 5 if model == "Prithvi" else 4
 
@@ -223,7 +244,7 @@ if __name__ == '__main__':
         tf = og_img_meta['transform']
 
         blank_data = np.full((3, og_img_meta['height'], og_img_meta['width']), 0, dtype=np.float16)
-        count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.uint8)
+        count_canvas = np.zeros((og_img_meta['height'], og_img_meta['width']), dtype=np.float16)
 
         if sampler_type == "grid":
             roi = ROI
@@ -232,12 +253,16 @@ if __name__ == '__main__':
         elif sampler_type=="roi":
             sampler = MultipleGridGeoSampler(inf_dataset, size=tile_size, stride=stride, roi_bounds=list_rois)
 
+        gaussian_window = make_gaussian_window(grid_size = tile_size, sigma_frac = 0.5)
+        gaussian_window = gaussian_window.flatten()
+
         dataloader = DataLoader(
                 inf_dataset, 
                 sampler=sampler, 
                 collate_fn=stack_samples, 
                 shuffle=False, 
-                batch_size = batch_size)
+                batch_size = batch_size,
+                )
 
         N = len(dataloader)
         print("len dataloader : ", N)
@@ -272,8 +297,8 @@ if __name__ == '__main__':
                                 transform=tf
                             )
                             tile = np.array(tile, dtype=np.float16)
-                            blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += tile
-                            count_canvas[int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += 1
+                            blank_data[:, int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += tile*gaussian_window.reshape(1, tile_size, tile_size)
+                            count_canvas[int(window.row_off):int(window.row_off) + tile.shape[1], int(window.col_off):int(window.col_off) + tile.shape[2]] += gaussian_window.reshape(tile_size, tile_size)
                         del label
                         del batch_bboxes
                 except Exception as e:
@@ -296,5 +321,11 @@ if __name__ == '__main__':
         if og_img_meta['count'] == 3 :
             im_inf_red = im_inf_red[[2, 0, 1], :, :]        #swap channels so that green=leaf, blue=leafless, red=flush
         
-        with rasterio.open(os.path.join(out_dir, f"{dates_data_df['img'][k][:8]}_pred_{model}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}.tif"), 'w', **new_meta) as dst:             #str(selected_date).replace("-", "")
+        date_pattern = r'(\d{4})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])'
+        try:
+            out_fn = f"{re.search(date_pattern, dates_data_df['img'][k]).group(0)}_pred_{model}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}{config['misc']['suffix']}.tif"
+        except:
+            out_fn = f"{dates_data_df['img'][k]}_pred_{model}_{Nb_dates}d{len(band_indices) if band_indices is not None else 3}b_logits_stride{stride}{config['misc']['suffix']}.tif"
+
+        with rasterio.open(os.path.join(out_dir, out_fn), 'w', **new_meta) as dst:
             dst.write(im_inf_red)
