@@ -42,10 +42,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--config', type=str, default = "config.yaml")
 args = parser.parse_args()
 
-
-if __name__ == '__main__':
-   
-    config = load_config(args.config)
+def main(config):
+    # config = load_config(config)
     torch.manual_seed(config['training']['seed'])
 
     model_name = config['model']['architecture']
@@ -96,10 +94,7 @@ if __name__ == '__main__':
     crowns_df = gpd.read_file(shp_path)  
     crowns_df = crowns_df.loc[crowns_df['geometry']!=None]
     crowns_df.index = [i for i in range(len(crowns_df))]
-    for i in range(len(crowns_df)) :
-        if crowns_df['geometry'][i].geom_type == 'MultiPolygon':                #TODO : faire un truc plus clean pour les multipolygon
-            crowns_df['geometry'][i] = crowns_df['geometry'][i].geoms[0]
-    crowns_df['geom_crowns'] = [shapes for shapes in crowns_df.geometry]
+    crowns_df['geom_crowns'] = [shapes if shapes.geom_type != 'MultiPolygon' else shapes.geoms[0] for shapes in crowns_df.geometry]  #TODO : cleaner method to get rid of multipolygons
     crowns_df['geom_crowns'] = [Polygon([crs_transformer.transform(y, x) for x, y in poly.exterior.coords]) for poly in crowns_df['geom_crowns']] 
 
     pheno_df = pd.read_excel(pheno_path, sheet_name = 'Sheet1')
@@ -244,7 +239,7 @@ if __name__ == '__main__':
     elif model_name == "dinov2" :
         targSize = 518
         num_patches = 37
-        assert tile_size % num_patches == 0, f"tile_size must be a multiple of the model's number of patches, which is {num_patches} for {model}"
+        assert tile_size % num_patches == 0, f"tile_size must be a multiple of the model's number of patches, which is {num_patches} for {model_name}"
 
         tot_chan = Nb_dates * N_chan
 
@@ -252,13 +247,14 @@ if __name__ == '__main__':
         model.patch_embed.proj = nn.Conv2d(tot_chan, 768,
                     kernel_size=(14, 14), stride=(14, 14))
 
-        #d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
-        #d2 = OrderedDict([(k, v) for k, v in d.items()])
-        #model.load_state_dict(d2, strict=False)
+        if not pretrained :
+            d = torch.load(config['model']['checkpoint'])       #"data/outputs/trained_model_LFD_both_sites_dinov2_3dates_3bands.pkl"
+            # d2 = OrderedDict([(k, v) for k, v in d.items()])
+            model.load_state_dict(d, strict=True)
 
         if freeze_backbone:
             for name, param in model.named_parameters():
-                param.requires_grad = False
+                param.requires_grad = "head" in name
 
     elif model_name == "dinov3" :
         targSize = 224
@@ -294,25 +290,25 @@ if __name__ == '__main__':
 
     list_lab = []
 
-    transform = AugmentationSequential(T.Resize((targSize, targSize)),
-                                    T.Normalize(mean=mean, std=std),
+    transform = AugmentationSequential(K.Resize((targSize, targSize)),
+                                    K.Normalize(mean=mean, std=std),
                                     K.RandomHorizontalFlip(p=0.5),
                                     K.RandomVerticalFlip(p=0.5),
-                                    MultiChannelColorJitter(0.2, 0.2, 0.2, 0.0, p=1.0),
+                                    # MultiChannelColorJitter(0.2, 0.2, 0.2, 0.0, p=1.0),
                                     #K.ColorJitter(0.2, 0.2, 0.2, 0.0, p=0.8),
                                     data_keys=["image"])
     train_dataloaders = []
     test_dataloaders = []
 
-    img_dirs = ["data/mbalmayo", "data/Paracou"]
+    img_dirs = ["data/Mbalmayo", "data/Paracou"]
 
-    for i in range(1, len(data_df)) :
+    for i in range(len(data_df)) :
         img_dir = img_dirs[i]
         dates_data_df = data_df[i]
         merged_df_full = merged_dfs[i]
         start = int(Nb_dates/2)
         end = len(dates_data_df) - int((Nb_dates-1)/2)
-        for k in range(start+40, end):   
+        for k in range(start, end):   
             filepaths = [os.path.join(img_dir, dates_data_df['img'][i]) for i in range(k-int(Nb_dates/2), k+int((Nb_dates+1)/2))]
             print("filepaths : ", filepaths)
             date = dates_data_df['dates'][k]
@@ -320,7 +316,7 @@ if __name__ == '__main__':
 
             sel_df = merged_df_full.loc[merged_df_full[date].isin(['L', 'D', 'F'])]
             sel_df = sel_df[['geometry', 'bboxes', 'geom_crowns', date]]
-            mask_path = os.path.join(img_dir, dates_data_df['mask'][k])
+            # mask_path = os.path.join(img_dir, dates_data_df['mask'][k])
 
             
             #Undersampling of leaf crows
@@ -340,8 +336,8 @@ if __name__ == '__main__':
             #train_sampler = RandomGeoSampler(dataset, size=tile_size, length=len(sel_df))
             #test_sampler = RandomGeoSampler(dataset, size=tile_size, length=int(len(sel_df)/4))
 
-            train_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=train_sampler, collate_fn=stack_samples, shuffle=False, num_workers=loader_workers)
-            test_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=test_sampler, collate_fn=stack_samples, shuffle=False, num_workers=loader_workers)
+            train_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=train_sampler, collate_fn=stack_samples, shuffle=False)       #, num_workers=loader_workers, pin_memory=True
+            test_dataloader = DataLoader(dataset, batch_size=batch_size, sampler=test_sampler, collate_fn=stack_samples, shuffle=False)         #, num_workers=loader_workers, pin_memory=True
             train_dataloaders.append(train_dataloader)
             test_dataloaders.append(test_dataloader)
     
@@ -356,7 +352,6 @@ if __name__ == '__main__':
     print("learning rate : ", lr)
     weights = torch.tensor(config['training']['weights']).to(device)
     print("weights : ", weights)
-    print("TEST : ", weights[0] + weights[1])
     loss_f = nn.CrossEntropyLoss(weight = weights)
     print(model)
 
@@ -364,7 +359,7 @@ if __name__ == '__main__':
     val_losses = []
     min_loss = 1e99
     metrics = []
-
+    optimizer = Adam(model.parameters(), lr=lr)
     for i in range(N_epochs):
         print(f"\nEpoch {i+1}")
         res = do_train_cont_classif(
@@ -372,7 +367,7 @@ if __name__ == '__main__':
                 test_dataloaders[:], 
                 model=model, 
                 loss_f=loss_f, 
-                learning_rate=lr,
+                optimizer=optimizer,
                 Prithvi = config['model']['architecture']=="Prithvi",
                 )
         mod = res['model']
@@ -395,3 +390,9 @@ if __name__ == '__main__':
     plt.savefig(os.path.join(out_dir, f"training_loss_{train_id}.png"))
 
     print("Training complete !")
+
+if __name__ == '__main__':
+    with open(args.config, 'r') as file:
+        cfg = yaml.safe_load(file)
+    main(cfg)
+    

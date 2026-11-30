@@ -145,18 +145,18 @@ def inf_features(
         
     return blank_data, count_canvas, tf
 
-if __name__ == '__main__':
 
+def main():
     model = timm.create_model('vit_small_patch14_dinov2', pretrained=True)
     model.cuda()
     print(model)
 
 
-    img_dir = "Z:/shared/PhenOBS_Africa/Mbalmayo/Mosa_rect_Oct2025"
-    out_dir = "F:/dino_features/Mbalmayo/Mbal_130gauss"
+    img_dir = "D:/Phenologie/DL_Phenophases/data/Mbalmayo/img/2026"
+    out_dir = "F:/dino_features/Mbalmayo/Mbal_130gauss"     #"F:/dino_features/Mbalmayo/Mbal_130gauss"
     os.makedirs(out_dir, exist_ok=True)
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
-    img_files = sorted([file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file])  #[82:95]               # 01->07 2026
+    img_files = sorted([file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file])[1:]  #[82:95]               # 01->07 2026
     print(img_files)
 
     targSize = 518
@@ -175,17 +175,86 @@ if __name__ == '__main__':
         rast = rasterio.open(os.path.join(img_dir, f))
         img_meta = rast.meta.copy()
         tf = img_meta["transform"]
-        class CustomDataset(RasterDataset):
-            filename_glob = f
 
-        dataset = CustomDataset(img_dir, transforms=transforms)
+        # class CustomDataset(RasterDataset):
+        #     filename_glob = f
+
+        # dataset = CustomDataset(img_dir, transforms=transforms)
+        dataset = RasterDataset(os.path.join(img_dir, f))
+
         bb = dataset.index.bounds
         ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
         # print(bb)
         # ROI = BoundingBox(bb[0]+900, bb[1]-900, bb[2]+900, bb[3]-900, bb[4], bb[5])
+
+        batch_size = 16
+        size = 518
+        stride = 130
+        roi = ROI
+
+        if stride is None:
+            stride=size
+        if roi:
+            sampler = GridGeoSampler(dataset, size = size, stride=stride, roi = roi)
+        else:
+            sampler = GridGeoSampler(dataset, size = size, stride=stride)
+    
+        blank_data = np.full((384, int(img_meta['height']/14), int(56+img_meta['width']/14)), 0, dtype=np.float16)   
+        print("blank data shape : ", blank_data.shape)
+        count_canvas = np.zeros((int(img_meta['height']/14), int(56+img_meta['width']/14)), dtype=np.uint8)
         
-        blank_data, count_canvas, tf = inf_features(dataset, model, img_meta, batch_size = 4, size = 518, stride = 130, pca=None, roi = ROI)
+        tf = img_meta['transform']
+        tf = rasterio.Affine(tf[0]*14, tf[1], tf[2], tf[3], tf[4]*14, tf[5])
+    
+        gaussian_window = make_gaussian_window(grid_size = 37, sigma_frac = 0.5)
+        gaussian_window = gaussian_window.flatten()
+        print(gaussian_window.shape)
+    
+        #sampler = RandomGeoSampler(dataset, size=224, length=1000)
+        dataloader = DataLoader(
+                dataset, 
+                sampler=sampler, 
+                collate_fn=stack_samples, 
+                shuffle=False, 
+                batch_size = batch_size,
+                num_workers = 4,
+                pin_memory = True,
+                # persistent_workers=True,
+                )
+        N = len(dataloader)
+        print(N)
+        for i, batch in tqdm(enumerate(dataloader), total = len(dataloader)):
+            
+            images = batch['image']
+            if len(images.shape) > 4: # transforms can create a false dim ?
+                images = images.squeeze(1)
+            batch_bboxes = batch['bbox']
+            images = images.type(torch.float)
+            images = torch.nan_to_num(images, nan=0)
+            images = images.cuda()
+    
+            do_forward = True
+            
+            if do_forward:
+                #bboxes.extend(bboxes_list)    
+                with torch.no_grad():
+                    features = model.forward_features(images)[:, 1:, :]
+                    features = features.detach().cpu().numpy().astype('float16')
+                    for feat, box in zip(features, batch_bboxes):
+                        patch_bboxes = get_patch_bboxes(box, image_size=518, patch_size=14)
+                        feat = np.array(feat, dtype=np.float16)
+                        for patch_feat, patch_bb, w in zip(feat, patch_bboxes, gaussian_window):
+                            window = rasterio.windows.from_bounds(
+                                        patch_bb.minx, patch_bb.miny, patch_bb.maxx, patch_bb.maxy,
+                                        transform=tf
+                                    )
+                            blank_data[:, int(window.row_off), int(window.col_off)] += patch_feat*w
+                            count_canvas[int(window.row_off), int(window.col_off)] += w
+
+                    del feat
+                    del batch_bboxes
         
+        # blank_data, count_canvas, tf = inf_features(dataset, model, img_meta, batch_size = 4, size = 518, stride = 130, pca=None, roi = ROI)
         print(blank_data.shape)
 
         mask = np.where(count_canvas == 0, 1, count_canvas)
@@ -212,3 +281,6 @@ if __name__ == '__main__':
 
         with rasterio.open(os.path.join(out_dir, f.split('.')[0] + "_feat.tif"), 'w', **img_meta) as dst:
             dst.write(blank_data)
+
+if __name__ == '__main__':
+    main()

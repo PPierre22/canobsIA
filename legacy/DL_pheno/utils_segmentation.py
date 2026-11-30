@@ -469,12 +469,12 @@ def do_train_cont_classif(
         test_dataloader, 
         model,
         loss_f, 
-        learning_rate = 1e-5,
+        optimizer,
         target_variable='C_id',
         Prithvi = False,
         ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    optimizer = Adam(model.parameters(), lr=learning_rate)
+    # optimizer = Adam(model.parameters(), lr=learning_rate)
     train_loss = 0
     valid_loss = 0
     max_dim = 5 if Prithvi else 4
