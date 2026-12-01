@@ -82,10 +82,14 @@ if __name__ == '__main__':
     pretrained = config['model']['pretrained']
     test_prop = config['training']['test_prop']
     freeze_backbone = config['training']['freeze_backbone']
+    train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(device)
 
+
+    with open(os.path.join(out_dir, f"train_id{train_id}_config.yaml"), "w", encoding="utf-8") as f:
+        yaml.safe_dump(config, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
     #os.chdir(os.path.dirname(img_dir))
 
     """
@@ -236,7 +240,7 @@ if __name__ == '__main__':
         del state_dict['patch_embed.proj.bias']
         del state_dict["decoder_pred.weight"]
         del state_dict["decoder_pred.bias"]
-        backbone.load_state_dict(state_dict, strict=False)
+        backbone.load_state_dict(state_dict, strict=True)
         backbone.patch_embed.proj = nn.Conv3d(in_chans, embed_dim,
             kernel_size=(tubelet_size, patch_size, patch_size), stride=(tubelet_size, patch_size, patch_size))
         if freeze_backbone:
@@ -449,7 +453,6 @@ if __name__ == '__main__':
     """
     Model training
     """
-    train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
     model_out_path = os.path.join(out_dir, f"{model_name}_trained{train_id}")
 
     print("learning rate : ", lr)
