@@ -85,8 +85,7 @@ if __name__ == '__main__':
     train_id = str(config['training']["training_id"]) if config['training']["training_id"] is not None else ""
     
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(device)
-
+    print(f"Device: {device}")
 
     with open(os.path.join(out_dir, f"train_id{train_id}_config.yaml"), "w", encoding="utf-8") as f:
         yaml.safe_dump(config, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
@@ -353,6 +352,12 @@ if __name__ == '__main__':
         model = MySegmentationModel(swinv2_model, head)
         model = model.cuda()
 
+    DATA_PARALLEL = False
+    if torch.cuda.device_count() > 1:
+        print(f"Detected {torch.cuda.device_count()} GPUs!\nUsing DataParallel to utilize all available GPUs.")
+        model = nn.DataParallel(model)
+        DATA_PARALLEL = True
+
     """
     Création des datasest / dataloaders
     """
@@ -483,9 +488,9 @@ if __name__ == '__main__':
         val_losses.append(val_loss)
         if val_loss < min_loss:
             min_loss = val_loss
-            torch.save(mod.state_dict(), f"{model_out_path}_ep{i+1}(best).pkl")
+            torch.save(mod.state_dict() if not DATA_PARALLEL else mod.module.state_dict(), f"{model_out_path}_ep{i+1}(best).pkl")
         elif i == N_epochs-1:
-            torch.save(mod.state_dict(), f"{model_out_path}_final.pkl")
+            torch.save(mod.state_dict() if not DATA_PARALLEL else mod.module.state_dict(), f"{model_out_path}_final.pkl")
 
     
     with open(os.path.join(out_dir, f"training_{train_id}_metrics.pkl"), "wb") as fp:

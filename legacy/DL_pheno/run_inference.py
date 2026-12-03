@@ -187,6 +187,9 @@ if __name__ == '__main__':
 
     print(trained_model)
 
+    if torch.cuda.device_count() > 1:
+        print(f"Detected {torch.cuda.device_count()} GPUs!\nUsing DataParallel to utilize all available GPUs.")
+        trained_model = nn.DataParallel(trained_model)
 
     #mean = [0.485*255]*tot_chan
     #std = [0.229*255]*tot_chan
