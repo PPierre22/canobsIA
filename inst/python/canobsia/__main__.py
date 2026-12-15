@@ -5,6 +5,8 @@ Command line of canobsia, used by the R package canobsIA (Python always runs in 
     python -m canobsia selftest                   feature maps of a small synthetic mosaic (CPU, no download)
     python -m canobsia features IN [IN ...] -o OUT_DIR [--mode v2|legacy] [--device auto|cuda|cpu] [...]
                                                   feature maps of orthomosaics (files or folders)
+    python -m canobsia crop MOSAIC [-o OUT] [--size 5000] [--x X --y Y]
+                                                  square crop of a mosaic, to test on a small area
     python -m canobsia call MODULE FUNCTION ARGS.json RESULT.json
                                                   calls canobsia.MODULE.FUNCTION(**ARGS) and writes its result
 
@@ -67,6 +69,20 @@ def _features_cli(argv):
     return 0
 
 
+def _crop_cli(argv):
+    p = argparse.ArgumentParser(prog="python -m canobsia crop", description="Square crop of an orthomosaic.")
+    p.add_argument("mosaic")
+    p.add_argument("-o", "--out-file", default=None)
+    p.add_argument("--size", type=int, default=5000, help="side of the crop, in pixels")
+    p.add_argument("--x", type=float, default=None, help="centre (CRS of the mosaic); default: centre of the mosaic")
+    p.add_argument("--y", type=float, default=None)
+    p.add_argument("--overwrite", action="store_true")
+    a = p.parse_args(argv)
+    from canobsia import mosaics
+    print(json.dumps(mosaics.crop(a.mosaic, a.out_file, size=a.size, x=a.x, y=a.y, overwrite=a.overwrite)))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     cmd = argv[0] if argv else "info"
@@ -80,6 +96,8 @@ def main(argv=None):
         return 0 if res["ok"] else 1
     if cmd == "features":
         return _features_cli(argv[1:])
+    if cmd == "crop":
+        return _crop_cli(argv[1:])
     if cmd == "call" and len(argv) == 5:
         module, function, args_file, result_file = argv[1:]
         with open(args_file, encoding="utf-8") as f:

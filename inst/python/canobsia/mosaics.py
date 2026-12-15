@@ -49,3 +49,51 @@ def find(inputs, pattern=None):
         out.append({"path": os.path.abspath(f).replace("\\", "/"), "name": name, "date": date_of(name)})
     out.sort(key=lambda d: (d["date"] or "9999", d["name"]))
     return out
+
+
+def crop(mosaic, out_file=None, size=5000, x=None, y=None, overwrite=False):
+    """
+    Writes a square crop of `size` x `size` pixels of `mosaic`, to test the analyses on a small area.
+
+    x, y: centre of the crop in the coordinates of the mosaic (its CRS); by default the centre of the mosaic.
+    out_file: by default <mosaic>_crop<size>.tif next to the mosaic (the date stays at the start of the name).
+    The crop keeps the bands, type, CRS, resolution and nodata of the mosaic; it is written tiled and compressed.
+    Returns a dict {output, width, height, col_off, row_off, valid_fraction}.
+    """
+    import numpy as np
+    import rasterio
+    from rasterio.windows import Window
+
+    if out_file is None:
+        out_file = os.path.splitext(mosaic)[0] + f"_crop{int(size)}.tif"
+    if os.path.abspath(out_file) == os.path.abspath(mosaic):
+        raise ValueError("out_file must differ from the mosaic")
+    if os.path.exists(out_file) and not overwrite:
+        raise ValueError(f"{out_file} exists (overwrite=True to replace it)")
+    with rasterio.open(mosaic) as src:
+        if x is None or y is None:
+            row_c, col_c = src.height // 2, src.width // 2
+        else:
+            row_c, col_c = src.index(x, y)
+        w, h = min(int(size), src.width), min(int(size), src.height)
+        col0 = int(min(max(col_c - w // 2, 0), src.width - w))
+        row0 = int(min(max(row_c - h // 2, 0), src.height - h))
+        win = Window(col0, row0, w, h)
+        data = src.read(window=win)
+        profile = src.profile.copy()
+        profile.update(driver="GTiff", width=w, height=h, transform=src.window_transform(win), tiled=True,
+                       blockxsize=512, blockysize=512, compress="deflate", predictor=2, BIGTIFF="IF_SAFER")
+        if src.count >= 4:
+            valid = data[3] > 0
+        elif src.nodata is not None:
+            valid = ~np.all(data[:3] == src.nodata, axis=0)
+        else:
+            valid = np.any(data[:3] > 0, axis=0)
+    os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
+    with rasterio.open(out_file, "w", **profile) as dst:
+        dst.write(data)
+    frac = round(float(valid.mean()), 3)
+    if frac < 0.5:
+        print(f"[canobsia] warning: only {frac:.0%} of the crop is inside the mosaic: give x, y to move it", flush=True)
+    return {"output": os.path.abspath(out_file).replace("\\", "/"), "width": w, "height": h, "col_off": col0,
+            "row_off": row0, "valid_fraction": frac}

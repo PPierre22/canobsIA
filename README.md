@@ -24,7 +24,7 @@ canobsIA/
 │   ├── features/v2.py         feature maps, corrected version
 │   ├── features/legacy.py     exact port of feature_maps_gen.py of DL_pheno
 │   ├── backbones.py           frozen backbones (DINOv2 ViT-S/14, ViT-B/14)
-│   ├── mosaics.py             discovery of the canobsR orthomosaics (date read in the name)
+│   ├── mosaics.py             discovery of the canobsR orthomosaics (date read in the name), crops
 │   └── tiling.py              sliding windows, Gaussian blending
 ├── inst/python/tests/     tests of the Python package (pytest)
 └── legacy/DL_pheno/       code of DL_pheno (Hadrien Tulet), imported with its git history
@@ -53,6 +53,11 @@ version).
 
 ```r
 library(canobsIA)
+# a small area first (5000 x 5000 px = 250 m at 5 cm): a few minutes on a GPU
+crop <- cia_crop_mosaic("C:/R_projects/canobsIA_data/20260105_Bouamir_ORTHO_aligned_local.tif", size = 5000)
+cia_features(crop$output, "C:/R_projects/canobsIA_data/features")
+
+# then whole series of mosaics
 res <- cia_features("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/FEATURES", mode = "v2")
 feat <- terra::rast(res$output[1])   # 384 bands, 1/14 of the resolution of the mosaic
 ```
