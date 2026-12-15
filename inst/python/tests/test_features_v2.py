@@ -64,3 +64,19 @@ def test_nodata_outside_alpha(tmp_path):
         a = f.read(1)
     assert np.isnan(a[:, :10]).all()
     np.testing.assert_allclose(a[:, 10:], 120 / 255, atol=1e-5)
+
+
+def test_impulse_lands_on_its_cell(tmp_path):
+    """A bright 14 x 14 px cell gives its feature exactly at the same cell (the legacy code puts it 1-2 cells north)."""
+    H = W = 14 * 100
+    img = np.full((3, H, W), 10, dtype=np.uint8)
+    r0, c0 = 50, 47
+    img[:, r0 * 14:r0 * 14 + 14, c0 * 14:c0 * 14 + 14] = 250
+    src = str(tmp_path / "20260101_T_ORTHO.tif")
+    _mosaic(src, img)
+    out = str(tmp_path / "feat.tif")
+    v2.compute(src, out, MeanColour(), SPEC, stride=126, dtype="float32")
+    with rasterio.open(out) as f:
+        a = f.read(1)
+    assert np.unravel_index(np.argmax(a), a.shape) == (r0, c0)
+    assert np.sum(a > 0.5) == 1

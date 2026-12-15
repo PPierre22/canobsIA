@@ -19,6 +19,8 @@
 #' @param batch_size tiles sent together to the GPU (lower it if the GPU runs out of memory).
 #' @param dtype v2 only: `"int16"` (values x 500, scale factor written in the file; read in physical units by
 #'   terra) or `"float32"` (twice larger).
+#' @param precision v2 only: `"fp32"` (default), `"fp16"` or `"bf16"` (faster on recent GPUs, features very close but
+#'   not identical; see [cia_benchmark()]).
 #' @param weights local file of the DINOv2 weights (computers without internet access); NULL to download them.
 #' @param overwrite logical. Recomputes the maps that already exist.
 #' @param pattern optional regular expression that the names of the mosaics must match.
@@ -32,15 +34,15 @@
 #' @export
 cia_features <- function(mosaics, out_dir, mode = c("v2", "legacy"), device = "auto", stride = NULL,
                          batch_size = 16, dtype = c("int16", "float32"), weights = NULL, overwrite = FALSE,
-                         pattern = NULL) {
-   mode <- match.arg(mode); dtype <- match.arg(dtype)
+                         pattern = NULL, precision = c("fp32", "fp16", "bf16")) {
+   mode <- match.arg(mode); dtype <- match.arg(dtype); precision <- match.arg(precision)
    mosaics <- normalizePath(mosaics, winslash = "/", mustWork = TRUE)
    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
    out_dir <- normalizePath(out_dir, winslash = "/")
    if (!is.null(weights)) weights <- normalizePath(weights, winslash = "/", mustWork = TRUE)
    res <- .cia_call("features", "run", inputs = I(mosaics), out_dir = out_dir, mode = mode, device = device,
                     stride = stride, batch_size = as.integer(batch_size), dtype = dtype, weights = weights,
-                    overwrite = overwrite, pattern = pattern)
+                    overwrite = overwrite, pattern = pattern, precision = precision)
    df <- do.call(rbind, lapply(res, function(r) {
       data.frame(mosaic = r$mosaic, date = as.Date(if (is.null(r$date)) NA else r$date), output = r$output,
                  status = r$status, seconds = if (is.null(r$seconds)) NA_real_ else r$seconds,

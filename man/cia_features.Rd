@@ -14,7 +14,8 @@ cia_features(
   dtype = c("int16", "float32"),
   weights = NULL,
   overwrite = FALSE,
-  pattern = NULL
+  pattern = NULL,
+  precision = c("fp32", "fp16", "bf16")
 )
 }
 \arguments{
@@ -39,6 +40,9 @@ terra) or \code{"float32"} (twice larger).}
 \item{overwrite}{logical. Recomputes the maps that already exist.}
 
 \item{pattern}{optional regular expression that the names of the mosaics must match.}
+
+\item{precision}{v2 only: \code{"fp32"} (default), \code{"fp16"} or \code{"bf16"} (faster on recent GPUs, features very close but
+not identical; see \code{\link[=cia_benchmark]{cia_benchmark()}}).}
 }
 \value{
 A data.frame: mosaic, date, output, status ("done", "exists" or "error"), seconds, error.

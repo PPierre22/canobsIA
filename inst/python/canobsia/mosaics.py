@@ -80,6 +80,7 @@ def crop(mosaic, out_file=None, size=5000, x=None, y=None, overwrite=False):
         row0 = int(min(max(row_c - h // 2, 0), src.height - h))
         win = Window(col0, row0, w, h)
         data = src.read(window=win)
+        tags = src.tags()                      # CANOBS_* of canobsR (provenance) kept
         profile = src.profile.copy()
         profile.update(driver="GTiff", width=w, height=h, transform=src.window_transform(win), tiled=True,
                        blockxsize=512, blockysize=512, compress="deflate", predictor=2, BIGTIFF="IF_SAFER")
@@ -92,6 +93,8 @@ def crop(mosaic, out_file=None, size=5000, x=None, y=None, overwrite=False):
     os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
     with rasterio.open(out_file, "w", **profile) as dst:
         dst.write(data)
+        dst.update_tags(**tags, CANOBS_CROP_OF=str(mosaic).replace("\\", "/"),
+                        CANOBS_CROP_WINDOW=f"col {col0}, row {row0}, {w} x {h} px")
     frac = round(float(valid.mean()), 3)
     if frac < 0.5:
         print(f"[canobsia] warning: only {frac:.0%} of the crop is inside the mosaic: give x, y to move it", flush=True)

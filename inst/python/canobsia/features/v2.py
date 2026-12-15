@@ -15,7 +15,6 @@ import numpy as np
 import rasterio
 from rasterio.windows import Window
 
-from canobsia import __version__
 from canobsia.tiling import gaussian_window, starts
 
 INT16_SCALE = 1 / 500        # int16 values * scale = feature (range +-65.5, step 0.002)
@@ -71,9 +70,30 @@ def _read_strip(src, y0, size, width_pad):
 
 
 def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=16, dtype="int16",
-            backbone_name="dinov2_vits14", min_valid=0.5, sigma_frac=0.5):
-    """Feature map of one mosaic written to out_file. Returns out_file."""
+            backbone_name="dinov2_vits14", min_valid=0.5, sigma_frac=0.5, precision="fp32", stats=None,
+            verbose=True):
+    """
+    Feature map of one mosaic written to out_file. Returns out_file.
+
+    precision: "fp32", or "fp16" / "bf16" (autocast on GPU: faster on tensor cores, features slightly different).
+    stats: optional dict, filled with the times of reading, model and blending (seconds), tiles and peak GPU memory.
+    """
+    import time
     import torch
+
+    if precision not in ("fp32", "fp16", "bf16"):
+        raise ValueError("precision must be 'fp32', 'fp16' or 'bf16'")
+    dev_type = torch.device(device).type
+    use_amp = precision != "fp32" and dev_type in ("cuda", "mps")
+    amp_dtype = torch.float16 if precision == "fp16" else torch.bfloat16
+    t_read = t_model = t_blend = 0.0
+    n_tiles = 0
+    if dev_type == "cuda":
+        torch.cuda.reset_peak_memory_stats()
+
+    def sync():
+        if dev_type == "cuda":
+            torch.cuda.synchronize()
 
     p, T, D = spec.patch_size, spec.tile_size, spec.embed_dim
     if T % p or stride % p:
@@ -132,17 +152,24 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
 
             for iy, y0 in enumerate(ys):
                 flush(y0 // p)
+                t = time.perf_counter()
                 rgb, valid = _read_strip(src, y0, T, width_pad)
                 tiles = [(x0, rgb[:, :, x0:x0 + T], valid[:, x0:x0 + T]) for x0 in xs]
-                tiles = [t for t in tiles if t[2].any()]
+                tiles = [t_ for t_ in tiles if t_[2].any()]
+                t_read += time.perf_counter() - t
+                n_tiles += len(tiles)
                 for b in range(0, len(tiles), batch_size):
                     chunk = tiles[b:b + batch_size]
-                    x = torch.from_numpy(np.stack([t[1] for t in chunk])).to(device).float().div_(255)
-                    m = torch.from_numpy(np.stack([t[2] for t in chunk])).to(device).unsqueeze(1)
+                    t = time.perf_counter()
+                    x = torch.from_numpy(np.stack([t_[1] for t_ in chunk])).to(device).float().div_(255)
+                    m = torch.from_numpy(np.stack([t_[2] for t_ in chunk])).to(device).unsqueeze(1)
                     x = ((x - mean) / std) * m          # invalid pixels -> 0 = mean colour
-                    with torch.no_grad():
+                    with torch.no_grad(), torch.autocast(dev_type, dtype=amp_dtype, enabled=use_amp):
                         tok = model.forward_features(x)[:, n_prefix:, :]
                     tok = tok.float().cpu().numpy().reshape(len(chunk), g, g, D)
+                    sync()
+                    t_model += time.perf_counter() - t
+                    t = time.perf_counter()
                     for (x0, _, v), f in zip(chunk, tok):
                         frac = v.reshape(g, p, g, p).mean(axis=(1, 3))
                         w = gw * (frac >= min_valid)
@@ -153,17 +180,21 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
                             continue
                         acc[:, cy:cy + ny, cx:cx + nx] += np.moveaxis(f[:ny, :nx], -1, 0) * w[:ny, :nx]
                         wsum[cy:cy + ny, cx:cx + nx] += w[:ny, :nx]
-                progress(iy + 1, len(ys))
+                    t_blend += time.perf_counter() - t
+                if verbose:
+                    progress(iy + 1, len(ys))
             flush(Hc)
 
             if dtype == "int16":
                 dst.scales = [INT16_SCALE] * D
                 dst.offsets = [0.0] * D
             dst.descriptions = tuple(f"{backbone_name}_{i:03d}" for i in range(D))
-            dst.update_tags(canobsia_version=__version__, mode="v2", backbone=backbone_name,
-                            stride=str(stride), source=str(mosaic).replace("\\", "/"),
-                            int16_scale=str(INT16_SCALE) if dtype == "int16" else "")
     if n_clipped:
         print(f"[canobsia]   warning: {n_clipped} values outside the int16 range were clipped "
               f"(use dtype='float32')", flush=True)
+    if stats is not None:
+        stats.update(read_s=round(t_read, 2), model_s=round(t_model, 2), blend_s=round(t_blend, 2), tiles=n_tiles,
+                     strips=len(ys), tiles_per_strip=len(xs), precision=precision if use_amp else "fp32",
+                     batch_size=batch_size, gpu_peak_gb=round(torch.cuda.max_memory_allocated() / 1024 ** 3, 2)
+                     if dev_type == "cuda" else None)
     return out_file

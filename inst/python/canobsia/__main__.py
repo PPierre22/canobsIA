@@ -7,6 +7,8 @@ Command line of canobsia, used by the R package canobsIA (Python always runs in 
                                                   feature maps of orthomosaics (files or folders)
     python -m canobsia crop MOSAIC [-o OUT] [--size 5000] [--x X --y Y]
                                                   square crop of a mosaic, to test on a small area
+    python -m canobsia bench MOSAIC -o OUT_DIR [--size 5000]
+                                                  test bench: speed + checks of the legacy mode, written report
     python -m canobsia call MODULE FUNCTION ARGS.json RESULT.json
                                                   calls canobsia.MODULE.FUNCTION(**ARGS) and writes its result
 
@@ -62,12 +64,13 @@ def _features_cli(argv):
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--num-workers", type=int, default=0)
     p.add_argument("--dtype", default="int16", choices=["int16", "float32"], help="v2 only")
+    p.add_argument("--precision", default="fp32", choices=["fp32", "fp16", "bf16"], help="v2 only")
     p.add_argument("--overwrite", action="store_true")
     a = p.parse_args(argv)
     from canobsia import features
     res = features.run(a.inputs, a.out_dir, mode=a.mode, backbone=a.backbone, weights=a.weights, device=a.device,
                        stride=a.stride, batch_size=a.batch_size, num_workers=a.num_workers, dtype=a.dtype,
-                       overwrite=a.overwrite)
+                       overwrite=a.overwrite, precision=a.precision)
     print(json.dumps(res, indent=1))
     return 0
 
@@ -130,6 +133,17 @@ def main(argv=None):
         return 0 if res["ok"] else 1
     if cmd == "features":
         return _features_cli(argv[1:])
+    if cmd == "bench":
+        p = argparse.ArgumentParser(prog="python -m canobsia bench")
+        p.add_argument("mosaic")
+        p.add_argument("-o", "--out-dir", required=True)
+        p.add_argument("--size", type=int, default=5000)
+        p.add_argument("--device", default="auto")
+        p.add_argument("--weights", default=None)
+        a = p.parse_args(argv[1:])
+        from canobsia import bench
+        print(json.dumps(bench.run(a.mosaic, a.out_dir, size=a.size, device=a.device, weights=a.weights)))
+        return 0
     if cmd == "crop":
         return _crop_cli(argv[1:])
     if cmd == "call" and len(argv) == 5:

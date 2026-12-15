@@ -15,7 +15,7 @@ import importlib
 
 __version__ = "0.1.0"  # same version as the R package canobsIA
 
-_SUBMODULES = ("mosaics", "features", "tiling", "backbones", "device", "selftest")
+_SUBMODULES = ("mosaics", "features", "tiling", "backbones", "device", "selftest", "bench", "provenance")
 
 
 def __getattr__(name):

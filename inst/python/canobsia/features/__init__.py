@@ -23,7 +23,7 @@ def output_path(mosaic, out_dir, mode):
 
 
 def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, device="auto", stride=None,
-        batch_size=16, num_workers=0, dtype="int16", overwrite=False, pattern=None):
+        batch_size=16, num_workers=0, dtype="int16", overwrite=False, pattern=None, precision="fp32"):
     """
     Feature maps of the orthomosaics `inputs` (files and/or folders) written in `out_dir`.
 
@@ -62,8 +62,16 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
                                num_workers=num_workers)
             else:
                 from canobsia.features import v2
+                st = {}
                 v2.compute(m["path"], out, model, spec, device=dev, stride=stride or 126, batch_size=batch_size,
-                           dtype=dtype, backbone_name=backbone)
+                           dtype=dtype, backbone_name=backbone, precision=precision, stats=st)
+                r["stats"] = st
+            from canobsia import provenance
+            provenance.stamp(out, "FEATURES", {
+                "mode": mode, "backbone": backbone, "weights": weights or spec.timm_name,
+                "stride": stride or (130 if mode == "legacy" else 126),
+                "precision": precision if mode == "v2" else "fp32", "dtype": dtype if mode == "v2" else "uint8",
+                "source": m["path"], "versions": provenance.versions()}, inherit_from=m["path"])
             r["status"] = "done"
         except Exception as e:  # noqa: BLE001 - one bad mosaic does not stop the series
             r["status"] = "error"
