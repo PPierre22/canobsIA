@@ -79,6 +79,35 @@ Two modes:
 The legacy mode is checked by a test (`inst/python/tests/test_features_legacy.py`) that runs the original script of
 `legacy/DL_pheno` and the port on the same mosaics, and requires identical files.
 
+## Backbones
+
+`cia_backbones()` lists the vision models: DINOv2 (ViT-S/B/L 14, with or without registers), DINOv2 ViT-B/14 reg4
+fine-tuned on plants by Pl@ntNet (PlantCLEF 2024, local weights), DINOv3 (ViT-S/S+/B/L 16 on web images, ViT-L/16 on
+satellite images). Every function takes `backbone =`, `tile_size =`, `stride =` and `resolution =` (pixel size seen
+by the model, resampled on the fly). For computers without internet, `cia_download_weights(backbones, dir)` then
+`weights_dir = dir` (or `CANOBSIA_WEIGHTS_DIR`).
+
+`cia_compare(mosaic, out_dir)` compares configurations (backbones, strides) on two crops of a mosaic before a large
+computation: time extrapolated to the whole mosaic, periodic pattern at the stride, sensitivity to the position of
+the tiles, size of the data.
+
+## Training data: features of tree crowns over series of mosaics
+
+```r
+res <- cia_extract(c("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Bouamir/ORTHO_aligned"),
+                   crowns = "D:/canobs/crowns.gpkg", id_col = "tree_id", out_dir = "D:/canobsIA/training",
+                   backbones = c("dinov2_vits14", "dinov3_vits16"), resolution = 0.05)
+cia_extract_status("D:/canobsIA/training")
+d <- cia_read_crowns("D:/canobsIA/training/dinov2_vits14", min_dist_edge = 2)   # 2 m inner buffer
+```
+
+One Parquet file per mosaic and backbone, one row per cell of the feature grid inside a crown (or containing a
+point): `crown_id, date, mosaic, row, col, x, y, dist_edge, f000...`. The feature maps are not written (the crowns
+are taken from the map while it is computed). The call can be run again after an interruption: what is done is
+skipped; the parameters of the run (`run.json`: backbone, fingerprint of the weights, tile, stride, resolution,
+precision, crowns file...) are checked at every restart, so that a run never mixes incomparable data. Without R,
+on a GPU cluster: `python -m canobsia extract ...` (see `inst/slurm/extract_array.sh`).
+
 ## Development
 
 ```bash

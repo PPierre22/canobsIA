@@ -69,13 +69,48 @@ def _read_strip(src, y0, size, width_pad):
     return rgb, valid
 
 
+def quantize(f, valid):
+    """float32 features -> int16 (scale INT16_SCALE, INT16_NODATA where not valid), and number of clipped values."""
+    q = np.round(f / INT16_SCALE)
+    n_clipped = int(np.sum((np.abs(q) > 32767) & valid))
+    q = np.clip(q, -32767, 32767)
+    q[..., ~valid] = INT16_NODATA
+    return q.astype(np.int16), n_clipped
+
+
+def open_input(src, resolution=None, resampling=None):
+    """
+    The mosaic as read by the model: itself, or resampled to `resolution` (m per pixel) with a WarpedVRT
+    (on the fly, nothing written). Returns (dataset, description of the resampling or None).
+    """
+    if resolution is None:
+        return src, None
+    from rasterio.enums import Resampling
+    from rasterio.vrt import WarpedVRT
+    r0 = abs(src.transform.a)
+    if abs(r0 - resolution) / resolution < 1e-3:
+        return src, None
+    if resampling is None:          # coarser: mean of the pixels; finer: bilinear interpolation
+        resampling = "average" if resolution > r0 else "bilinear"
+    t = src.transform
+    W = int(np.ceil(src.width * r0 / resolution))
+    H = int(np.ceil(src.height * abs(t.e) / resolution))
+    tr = rasterio.Affine(resolution, 0, t.c, 0, -resolution, t.f)
+    vrt = WarpedVRT(src, crs=src.crs, transform=tr, width=W, height=H, resampling=Resampling[resampling])
+    return vrt, {"from_m": r0, "to_m": resolution, "resampling": resampling}
+
+
 def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=16, dtype="int16",
             backbone_name="dinov2_vits14", min_valid=0.5, sigma_frac=0.5, precision="fp32", stats=None,
-            verbose=True):
+            verbose=True, resolution=None, resampling=None, sinks=()):
     """
-    Feature map of one mosaic written to out_file. Returns out_file.
+    Feature map of one mosaic, written to out_file (GeoTIFF) and/or given strip by strip to `sinks`.
+    Returns out_file.
 
     precision: "fp32", or "fp16" / "bf16" (autocast on GPU: faster on tensor cores, features slightly different).
+    resolution: pixel size (m) at which the model sees the mosaic (resampled on the fly), None = native.
+    sinks: objects with start(grid) / rows(r0, feats float32 (D, n, Wc), valid bool (n, Wc)) / close(); e.g. the
+        extraction of the cells of tree crowns (canobsia.extract), which avoids writing the feature map.
     stats: optional dict, filled with the times of reading, model and blending (seconds), tiles and peak GPU memory.
     """
     import time
@@ -98,6 +133,8 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
     p, T, D = spec.patch_size, spec.tile_size, spec.embed_dim
     if T % p or stride % p:
         raise ValueError(f"tile size ({T}) and stride ({stride}) must be multiples of the patch size ({p})")
+    if stride > T:
+        raise ValueError(f"stride ({stride}) larger than the tiles ({T}): parts of the mosaic would be skipped")
     if dtype not in ("int16", "float32"):
         raise ValueError("dtype must be 'int16' or 'float32'")
     g = T // p                     # tokens per tile side
@@ -105,18 +142,22 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
     mean = torch.tensor(spec.mean, device=device).view(1, 3, 1, 1)
     std = torch.tensor(spec.std, device=device).view(1, 3, 1, 1)
     n_prefix = getattr(model, "num_prefix_tokens", 1)
+    names = tuple(f"{backbone_name}_{i:03d}" for i in range(D))
 
     progress = Progress()
-    with rasterio.open(mosaic) as src:
+    with rasterio.open(mosaic) as src0:
+        src, resampled = open_input(src0, resolution, resampling)
         if src.count < 3:
             raise ValueError(f"{mosaic}: {src.count} band(s), an RGB orthomosaic is expected")
         H, W = src.height, src.width
         Hc, Wc = -(-H // p), -(-W // p)
         ys, xs = starts(H, T, stride), starts(W, T, stride)
         width_pad = xs[-1] + T
+        grid = {"crs": src.crs, "transform": _scaled(src.transform, p), "height": Hc, "width": Wc, "count": D,
+                "names": names, "resampled": resampled}
         profile = {
             "driver": "GTiff", "width": Wc, "height": Hc, "count": D, "crs": src.crs,
-            "transform": _scaled(src.transform, p),
+            "transform": grid["transform"],
             "dtype": dtype, "nodata": INT16_NODATA if dtype == "int16" else np.nan,
             "tiled": True, "blockxsize": 256, "blockysize": 256, "compress": "deflate",
             "predictor": 2 if dtype == "int16" else 3, "interleave": "pixel", "BIGTIFF": "IF_SAFER",
@@ -127,25 +168,30 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
         wsum = np.zeros((B, Wc), dtype=np.float32)
         r0 = 0                                 # output row of acc[:, 0]
         n_clipped = 0
+        for s_ in sinks:
+            s_.start(grid)
 
-        with rasterio.open(out_file, "w", **profile) as dst:
+        dst = rasterio.open(out_file, "w", **profile) if out_file else None
+        try:
             def flush(upto):
                 nonlocal acc, wsum, r0, n_clipped
                 n = min(upto, Hc) - r0
                 if n <= 0:
                     return
                 w = wsum[:n]
+                valid = w > 0
                 with np.errstate(invalid="ignore", divide="ignore"):
                     out = acc[:, :n] / w
-                if dtype == "int16":
-                    q = np.round(out / INT16_SCALE)
-                    n_clipped += int(np.sum((np.abs(q) > 32767) & (w > 0)))
-                    q = np.clip(q, -32767, 32767)
-                    q[:, w == 0] = INT16_NODATA
-                    out = q.astype(np.int16)
-                else:
-                    out[:, w == 0] = np.nan
-                dst.write(out, window=Window(0, r0, Wc, n))
+                for s_ in sinks:
+                    s_.rows(r0, out, valid)
+                if dst is not None:
+                    if dtype == "int16":
+                        q, nc = quantize(out, valid)
+                        n_clipped += nc
+                        dst.write(q, window=Window(0, r0, Wc, n))
+                    else:
+                        out[:, ~valid] = np.nan
+                        dst.write(out, window=Window(0, r0, Wc, n))
                 acc = np.concatenate([acc[:, n:], np.zeros((D, n, Wc), np.float32)], axis=1)
                 wsum = np.concatenate([wsum[n:], np.zeros((n, Wc), np.float32)], axis=0)
                 r0 += n
@@ -185,16 +231,25 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
                     progress(iy + 1, len(ys))
             flush(Hc)
 
-            if dtype == "int16":
-                dst.scales = [INT16_SCALE] * D
-                dst.offsets = [0.0] * D
-            dst.descriptions = tuple(f"{backbone_name}_{i:03d}" for i in range(D))
+            if dst is not None:
+                if dtype == "int16":
+                    dst.scales = [INT16_SCALE] * D
+                    dst.offsets = [0.0] * D
+                dst.descriptions = names
+        finally:
+            if dst is not None:
+                dst.close()
+            if src is not src0:
+                src.close()
+    for s_ in sinks:
+        s_.close()
     if n_clipped:
         print(f"[canobsia]   warning: {n_clipped} values outside the int16 range were clipped "
               f"(use dtype='float32')", flush=True)
     if stats is not None:
         stats.update(read_s=round(t_read, 2), model_s=round(t_model, 2), blend_s=round(t_blend, 2), tiles=n_tiles,
                      strips=len(ys), tiles_per_strip=len(xs), precision=precision if use_amp else "fp32",
-                     batch_size=batch_size, gpu_peak_gb=round(torch.cuda.max_memory_allocated() / 1024 ** 3, 2)
+                     batch_size=batch_size, resampled=resampled,
+                     gpu_peak_gb=round(torch.cuda.max_memory_allocated() / 1024 ** 3, 2)
                      if dev_type == "cuda" else None)
     return out_file

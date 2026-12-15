@@ -14,11 +14,11 @@
 # (libiomp5md.dll + libomp.dll of Library/bin) which conflict with the libiomp5md.dll shipped by torch on Windows
 # ("OMP: Error #15", or "WinError 127 ... torch/lib/shm.dll" when numpy is imported before torch).
 .cia_conda_pkgs <- c("python=3.12", "numpy", "libblas=*=*openblas", "libopenblas=*=*pthreads*", "rasterio>=1.3", "geopandas", "scikit-learn",
-                     "tqdm", "pyyaml", "pip", "truststore", "pillow")
+                     "tqdm", "pyyaml", "pip", "truststore", "pillow", "pyarrow")
 # packages that must come from conda-forge, never from pip (compiled against the libraries of the environment)
-.cia_conda_only <- c("pillow", "numpy", "rasterio", "shapely", "pyproj", "fiona", "pyogrio")
+.cia_conda_only <- c("pillow", "numpy", "rasterio", "shapely", "pyproj", "fiona", "pyogrio", "pyarrow")
 # pip part, installed after torch
-.cia_pip_pkgs <- c("timm>=1.0")
+.cia_pip_pkgs <- c("timm>=1.0.20")   # 1.0.20: first timm with DINOv3
 .cia_pip_legacy <- c("torchgeo>=0.5,<0.8")
 
 .say <- function(status, ..., log = getOption("canobsIA.setup_log")) {

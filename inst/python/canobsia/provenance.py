@@ -10,15 +10,44 @@ import json
 import platform
 
 
+_CACHE = {}
+
+
+def code_sha256():
+    """SHA-256 of the Python sources of canobsia (identifies the exact code, even between two git commits)."""
+    if "code" not in _CACHE:
+        import hashlib
+        import os
+        import canobsia
+        root = os.path.dirname(os.path.abspath(canobsia.__file__))
+        h = hashlib.sha256()
+        for d, _, files in sorted(os.walk(root)):
+            for f in sorted(files):
+                if f.endswith(".py"):
+                    h.update(os.path.relpath(os.path.join(d, f), root).replace("\\", "/").encode())
+                    with open(os.path.join(d, f), "rb") as fh:
+                        h.update(fh.read())
+        _CACHE["code"] = h.hexdigest()
+    return _CACHE["code"]
+
+
 def versions():
-    out = {"canobsia": None, "python": platform.python_version()}
     import canobsia
-    out["canobsia"] = canobsia.__version__
-    for name in ("torch", "timm", "rasterio"):
+    out = {"canobsia": canobsia.__version__, "canobsia_code_sha256": code_sha256(),
+           "python": platform.python_version(), "platform": platform.platform()}
+    for name in ("torch", "timm", "numpy", "rasterio", "pyarrow"):
         try:
             out[name] = __import__(name).__version__
         except Exception:  # noqa: BLE001
             out[name] = "?"
+    try:
+        import torch
+        out["cuda"] = torch.version.cuda
+        out["hip"] = getattr(torch.version, "hip", None)
+        if torch.cuda.is_available():
+            out["gpu"] = torch.cuda.get_device_name(0)
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 

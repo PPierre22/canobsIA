@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use canobsIA, please cite it as below."
 title: "canobsIA: deep learning analyses of the orthomosaics of the canobs drone observatories"
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-15
 license: MIT
 repository-code: "https://github.com/PPierre22/canobsIA"

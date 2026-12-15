@@ -10,6 +10,15 @@ Command line of canobsia, used by the R package canobsIA (Python always runs in 
     python -m canobsia openmp                     which library loads which OpenMP runtime (diagnosis of OMP Error #15)
     python -m canobsia bench MOSAIC -o OUT_DIR [--size 5000]
                                                   test bench: speed + checks of the legacy mode, written report
+    python -m canobsia backbones                  available backbones (JSON)
+    python -m canobsia weights [BACKBONE ...] -o DIR
+                                                  downloads public weights and saves them in DIR (offline use:
+                                                  CANOBSIA_WEIGHTS_DIR=DIR or --weights-dir DIR)
+    python -m canobsia extract IN [IN ...] --crowns CROWNS.gpkg -o OUT_DIR [--backbones B1 B2] [--shard i/n] [...]
+                                                  features of the cells of tree crowns for series of mosaics,
+                                                  Parquet, restartable (batch of the training data; SLURM)
+    python -m canobsia summary OUT_DIR            state of the extraction runs of OUT_DIR
+    python -m canobsia compare MOSAIC -o OUT_DIR  compares feature configurations (backbones, strides) on 2 crops
     python -m canobsia call MODULE FUNCTION ARGS.json RESULT.json
                                                   calls canobsia.MODULE.FUNCTION(**ARGS) and writes its result
 
@@ -67,14 +76,54 @@ def _features_cli(argv):
     p.add_argument("--dtype", default="int16", choices=["int16", "float32"], help="v2 only")
     p.add_argument("--precision", default="auto", choices=["auto", "fp32", "fp16", "bf16"],
                    help="v2 only; auto = fp16 on CUDA GPU, fp32 otherwise")
+    p.add_argument("--tile-size", type=int, default=None, help="default of the backbone (518 / 512)")
+    p.add_argument("--resolution", type=float, default=None, help="pixel size (m) seen by the model; default native")
+    p.add_argument("--weights-dir", default=None)
     p.add_argument("--overwrite", action="store_true")
     a = p.parse_args(argv)
     from canobsia import features
     res = features.run(a.inputs, a.out_dir, mode=a.mode, backbone=a.backbone, weights=a.weights, device=a.device,
                        stride=a.stride, batch_size=a.batch_size, num_workers=a.num_workers, dtype=a.dtype,
-                       overwrite=a.overwrite, precision=a.precision)
+                       overwrite=a.overwrite, precision=a.precision, tile_size=a.tile_size,
+                       resolution=a.resolution, weights_dir=a.weights_dir)
     print(json.dumps(res, indent=1))
     return 0
+
+
+def _extract_cli(argv):
+    p = argparse.ArgumentParser(prog="python -m canobsia extract",
+                                description="Features of the cells of tree crowns, for series of orthomosaics.")
+    p.add_argument("inputs", nargs="+", help="orthomosaics (.tif) or folders of orthomosaics")
+    p.add_argument("--crowns", required=True, help="GeoPackage / shapefile of crown polygons (or points)")
+    p.add_argument("--layer", default=None)
+    p.add_argument("--id-col", default=None, help="column identifying the crowns (default crown_id, else row number)")
+    p.add_argument("-o", "--out-dir", required=True)
+    p.add_argument("--backbones", nargs="+", default=["dinov2_vits14"])
+    p.add_argument("--weights", nargs="*", default=None, metavar="BACKBONE=FILE",
+                   help="local weights, e.g. dinov2_vitb14_reg4_plantnet=/path/model_best.pth.tar")
+    p.add_argument("--weights-dir", default=None)
+    p.add_argument("--device", default="auto")
+    p.add_argument("--stride", type=int, default=None)
+    p.add_argument("--tile-size", type=int, default=None)
+    p.add_argument("--resolution", type=float, default=None)
+    p.add_argument("--precision", default="auto", choices=["auto", "fp32", "fp16", "bf16"])
+    p.add_argument("--dtype", default="int16", choices=["int16", "float32"])
+    p.add_argument("--batch-size", type=int, default=8)
+    p.add_argument("--keep-features", action="store_true", help="also write the feature maps (GeoTIFF)")
+    p.add_argument("--min-dist-edge", type=float, default=0.0,
+                   help="only cells at least this far (m) from the edge of the crown (default 0: all)")
+    p.add_argument("--pattern", default=None, help="regular expression on the file names")
+    p.add_argument("--shard", default=None, help="i/n: this job takes the mosaics i, i+n, i+2n... (SLURM array)")
+    p.add_argument("--overwrite", action="store_true")
+    a = p.parse_args(argv)
+    w = dict(x.split("=", 1) for x in a.weights) if a.weights else None
+    from canobsia import extract
+    res = extract.run(a.inputs, a.crowns, a.out_dir, backbones=a.backbones, layer=a.layer, id_col=a.id_col,
+                      weights=w, weights_dir=a.weights_dir, device=a.device, stride=a.stride, tile_size=a.tile_size,
+                      resolution=a.resolution, precision=a.precision, dtype=a.dtype, batch_size=a.batch_size,
+                      keep_features=a.keep_features, pattern=a.pattern, shard=a.shard, overwrite=a.overwrite,
+                      min_dist_edge=a.min_dist_edge)
+    return 1 if any(r.get("status") == "error" for r in res) else 0
 
 
 def _crop_cli(argv):
@@ -150,6 +199,35 @@ def main(argv=None):
         a = p.parse_args(argv[1:])
         from canobsia import bench
         print(json.dumps(bench.run(a.mosaic, a.out_dir, size=a.size, device=a.device, weights=a.weights)))
+        return 0
+    if cmd == "extract":
+        return _extract_cli(argv[1:])
+    if cmd == "backbones":
+        from canobsia import backbones
+        print(json.dumps(backbones.table(), indent=1))
+        return 0
+    if cmd == "weights":
+        p = argparse.ArgumentParser(prog="python -m canobsia weights")
+        p.add_argument("backbones", nargs="*")
+        p.add_argument("-o", "--out-dir", required=True)
+        a = p.parse_args(argv[1:])
+        from canobsia import backbones
+        print(json.dumps(backbones.export(a.backbones or ["dinov2_vits14"], a.out_dir), indent=1))
+        return 0
+    if cmd == "summary" and len(argv) == 2:
+        from canobsia import extract
+        for r in extract.summary(argv[1]):
+            print(json.dumps(r))
+        return 0
+    if cmd == "compare":
+        p = argparse.ArgumentParser(prog="python -m canobsia compare")
+        p.add_argument("mosaic")
+        p.add_argument("-o", "--out-dir", required=True)
+        p.add_argument("--size", type=int, default=5000)
+        p.add_argument("--device", default="auto")
+        a = p.parse_args(argv[1:])
+        from canobsia import bench
+        print(json.dumps(bench.compare(a.mosaic, a.out_dir, size=a.size, device=a.device), default=str))
         return 0
     if cmd == "crop":
         return _crop_cli(argv[1:])

@@ -23,18 +23,22 @@ def output_path(mosaic, out_dir, mode):
 
 
 def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, device="auto", stride=None,
-        batch_size=8, num_workers=0, dtype="int16", overwrite=False, pattern=None, precision="auto"):
+        batch_size=8, num_workers=0, dtype="int16", overwrite=False, pattern=None, precision="auto", tile_size=None,
+        resolution=None, resampling=None, weights_dir=None):
     """
     Feature maps of the orthomosaics `inputs` (files and/or folders) written in `out_dir`.
 
+    tile_size: pixels of the tiles given to the model (default of the backbone: 518 for DINOv2, 512 for DINOv3).
+    stride: pixels between tiles (default of the backbone: 126 for DINOv2, 128 for DINOv3; legacy: 130).
+    resolution: pixel size (m) at which the model sees the mosaics (resampled on the fly), None = native.
     Returns a list of dicts {mosaic, date, output, status ("done" | "exists" | "error"), seconds, error}.
     """
     from canobsia import backbones, device as _device
 
     if mode not in ("v2", "legacy"):
         raise ValueError("mode must be 'v2' or 'legacy'")
-    if mode == "legacy" and backbone != "dinov2_vits14":
-        raise ValueError("mode='legacy' only exists for backbone='dinov2_vits14'")
+    if mode == "legacy" and (backbone != "dinov2_vits14" or tile_size not in (None, 518) or resolution):
+        raise ValueError("mode='legacy' only exists for backbone='dinov2_vits14', tiles of 518 px, native resolution")
     found = _mosaics.find(inputs, pattern=pattern)
     if not found:
         raise FileNotFoundError(f"no orthomosaic (.tif) found in {inputs}")
@@ -46,7 +50,9 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
         precision = "fp16" if dev.startswith("cuda") else "fp32"
     print(f"[canobsia] {len(found)} orthomosaic(s), mode {mode}, backbone {backbone}, device {dev}"
           + (f", {precision}" if mode == "v2" else ""), flush=True)
-    model, spec = backbones.load(backbone, weights=weights, device=dev)
+    model, spec, wsrc = backbones.load(backbone, weights=weights, device=dev, tile_size=tile_size,
+                                       weights_dir=weights_dir)
+    stride = stride or (130 if mode == "legacy" else spec.stride)
 
     results = []
     for i, m in enumerate(found, 1):
@@ -63,18 +69,20 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
         try:
             if mode == "legacy":
                 from canobsia.features import legacy
-                legacy.compute(m["path"], out, model, device=dev, stride=stride or 130, batch_size=batch_size,
+                legacy.compute(m["path"], out, model, device=dev, stride=stride, batch_size=batch_size,
                                num_workers=num_workers)
             else:
                 from canobsia.features import v2
                 st = {}
-                v2.compute(m["path"], out, model, spec, device=dev, stride=stride or 126, batch_size=batch_size,
-                           dtype=dtype, backbone_name=backbone, precision=precision, stats=st)
+                v2.compute(m["path"], out, model, spec, device=dev, stride=stride, batch_size=batch_size,
+                           dtype=dtype, backbone_name=backbone, precision=precision, stats=st,
+                           resolution=resolution, resampling=resampling)
                 r["stats"] = st
             from canobsia import provenance
             provenance.stamp(out, "FEATURES", {
-                "mode": mode, "backbone": backbone, "weights": weights or spec.timm_name,
-                "stride": stride or (130 if mode == "legacy" else 126),
+                "mode": mode, "backbone": backbone, "timm_name": spec.timm_name, "weights": wsrc,
+                "tile_size": spec.tile_size, "stride": stride, "resolution": resolution or "native",
+                "resampling": st.get("resampled") if mode == "v2" else None,
                 "precision": precision if mode == "v2" else "fp32", "dtype": dtype if mode == "v2" else "uint8",
                 "source": m["path"], "versions": provenance.versions()}, inherit_from=m["path"])
             r["status"] = "done"

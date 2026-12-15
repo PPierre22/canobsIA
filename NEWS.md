@@ -1,3 +1,15 @@
+# canobsIA 0.2.0
+
+* `cia_extract()`: features of the cells of tree crowns (or points) for series of orthomosaics and several
+  backbones, written to Parquet without writing the feature maps; restartable, log, status per mosaic, parameters
+  of the run frozen and checked at restart, `shard` for parallel jobs; `cia_extract_status()`, `cia_read_crowns()`.
+* Backbones: DINOv2 S/B/L, DINOv2 with registers, DINOv2 Pl@ntNet (local weights), DINOv3 web S/S+/B/L and
+  satellite L (`cia_backbones()`); arguments `backbone`, `tile_size`, `resolution` in `cia_features()`.
+* `cia_download_weights()` and `weights_dir` / `CANOBSIA_WEIGHTS_DIR`: computers without internet access.
+* `cia_compare()`: comparison of configurations (backbones, strides) before a large computation.
+* Provenance: fingerprint (SHA-256) of the weights and of the Python code, GPU, CUDA / ROCm versions.
+* Python environment: pyarrow, timm >= 1.0.20 (DINOv3). Run `cia_setup()` again to update it.
+
 # canobsIA 0.1.0
 
 * First version. Code of DL_pheno (Hadrien Tulet) imported with its history in `legacy/DL_pheno`.

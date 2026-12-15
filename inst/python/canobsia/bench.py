@@ -193,7 +193,7 @@ def run(mosaic, out_dir, size=5000, device="auto", weights=None, batch_sizes=(8,
     R["io"] = _io_test(mosaic)
 
     _say("loading of DINOv2 ViT-S/14")
-    model, spec = backbones.load("dinov2_vits14", weights=weights, device=dev)
+    model, spec, _ = backbones.load("dinov2_vits14", weights=weights, device=dev)
 
     # 1. speed --------------------------------------------------------------------------------------------------
     perf = []
@@ -342,4 +342,157 @@ def _report(R):
               f"| Durée sur la découpe A | {lg['seconds_crop_A']} s | voir tableau 1 | |", ""]
     L += ["Images : `pca_v2_A.png`, `pca_legacy_A.png` (3 premières composantes des features en RVB).", "",
           "Détail complet : `results.json`."]
+    return "\n".join(L) + "\n"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# comparison of configurations (backbone, stride, tile size, resolution) before the big computation
+# ---------------------------------------------------------------------------------------------------------------
+DEFAULT_CONFIGS = (
+    {"backbone": "dinov2_vits14", "stride": 126},          # reference (article, DL_pheno)
+    {"backbone": "dinov2_vits14", "stride": 98},
+    {"backbone": "dinov2_vits14", "stride": 70},
+    {"backbone": "dinov2_vits14_reg4", "stride": 126},
+    {"backbone": "dinov2_vitb14", "stride": 126},
+    {"backbone": "dinov3_vits16", "stride": 128},
+    {"backbone": "dinov3_vitl16_sat", "stride": 128},
+)
+
+
+def _grid_amplitude(F, period):
+    """Periodic variation of the feature norm across the columns, folded on `period` cells: (max - min) / mean, %."""
+    n = np.sqrt(np.nansum(F ** 2, axis=0))
+    prof = np.nanmean(n[5:-5, 5:-5], axis=0)
+    P = int(round(period))
+    win = 2 * P + 1 if 2 * P + 1 < 31 else 31
+    if len(prof) < 3 * P + 2 * win:
+        return None                                  # crop too small for this stride
+    trend = np.convolve(prof, np.ones(win) / win, mode="same")
+    r = (prof / trend)[win:-win]
+    k = np.arange(len(r)) % P
+    folded = np.array([np.nanmean(r[k == i]) for i in range(int(round(period)))])
+    return round(float((folded.max() - folded.min()) * 100), 2)
+
+
+def _label(c):
+    s = f"{c['backbone']}, pas {c.get('stride') or 'défaut'}"
+    if c.get("tile_size"):
+        s += f", tuile {c['tile_size']}"
+    if c.get("resolution"):
+        s += f", {c['resolution'] * 100:g} cm"
+    return s
+
+
+def compare(mosaic, out_dir, configs=None, size=5000, device="auto", weights=None, precision="auto", x=None,
+            y=None):
+    """
+    Compares feature configurations on two overlapping crops of `mosaic`: speed (extrapolated to the whole mosaic),
+    periodic pattern at the stride, agreement of the two crops on the same ground, size of the data.
+    weights: dict {backbone: file} for backbones without public weights. Writes rapport_configurations.md.
+    """
+    import rasterio
+    import torch
+
+    configs = [dict(c) for c in (configs or DEFAULT_CONFIGS)]
+    weights = weights or {}
+    os.makedirs(out_dir, exist_ok=True)
+    dev = _device.resolve(device)
+    if precision == "auto":
+        precision = "fp16" if dev.startswith("cuda") else "fp32"
+    crops = os.path.join(out_dir, "crops")
+    shift_px = 112 * max(1, size // 2 // 112)            # multiple of the patches of 14 and 16 px (2464 for 5000)
+    cA = mosaics.crop(mosaic, os.path.join(crops, "A.tif"), size=size, x=x, y=y, overwrite=True)
+    with rasterio.open(cA["output"]) as f:
+        tA = f.transform
+    cB = mosaics.crop(mosaic, os.path.join(crops, "B.tif"), size=size, x=tA.c + (size / 2 + shift_px) * tA.a,
+                      y=tA.f + (size / 2) * tA.e, overwrite=True)
+    shift_px = cB["col_off"] - cA["col_off"]
+    with rasterio.open(mosaic) as src:
+        H, W, res0 = src.height, src.width, abs(src.transform.a)
+    io = _io_test(mosaic)
+    rows = []
+    for c in configs:
+        bb = c["backbone"]
+        _say("configuration:", _label(c))
+        r = dict(c, label=_label(c))
+        try:
+            model, spec, src_w = backbones.load(bb, weights=weights.get(bb), device=dev, tile_size=c.get("tile_size"))
+            st = c.get("stride") or spec.stride
+            res = c.get("resolution")
+            outs = []
+            for name, crop in (("A", cA), ("B", cB)):
+                out = os.path.join(out_dir, f"{bb}_s{st}_t{spec.tile_size}_{name}.tif")
+                stats = {}
+                t = time.time()
+                v2.compute(crop["output"], out, model, spec, device=dev, stride=st, batch_size=8, dtype="float32",
+                           precision=precision, stats=stats, verbose=False, resolution=res)
+                stats["total_s"] = round(time.time() - t, 1)
+                outs.append((out, stats))
+            Fa, _ = _load(outs[0][0])
+            Fb, _ = _load(outs[1][0])
+            st_a = outs[0][1]
+            per = st / spec.patch_size
+            r.update(stride=st, tile_size=spec.tile_size, patch=spec.patch_size, dim=spec.embed_dim,
+                     cell_m=round((res or res0) * spec.patch_size, 3), seconds_crop=st_a["total_s"],
+                     tiles_crop=st_a["tiles"], grid_amplitude_pct=_grid_amplitude(Fa, per),
+                     weights_sha256=src_w["sha256"][:12], max_abs=round(float(np.nanmax(np.abs(Fa))), 1),
+                     int16_ok=bool(np.nanmax(np.abs(Fa)) < 65))
+            cells = shift_px / spec.patch_size
+            h = min(Fa.shape[1], Fb.shape[1])
+            w = min(Fa.shape[2], Fb.shape[2])
+            # the two crops overlap on the same cells: compared only at native resolution
+            r["overlap_A_B"] = (_overlap(Fa[:, :h, :w], Fb[:, :h, :w], int(cells))
+                                if not res and cells == int(cells) and w - cells > 20 else None)
+            # whole mosaic: tiles scale with the area seen by the model and 1 / stride^2
+            f = (res0 / res) ** 2 if res else 1.0
+            tiles_whole = len(starts(int(H * f ** .5), spec.tile_size, st)) * len(starts(int(W * f ** .5),
+                                                                                      spec.tile_size, st))
+            per_tile = (st_a["model_s"] + st_a["blend_s"]) / max(st_a["tiles"], 1)
+            r["whole_mosaic_h"] = round((tiles_whole * io["valid_fraction_sample"] * per_tile
+                                         + io["strips"] * io["read_s_per_strip"]) / 3600, 2)
+            cells_whole = H * W * f / spec.patch_size ** 2 * io["valid_fraction_sample"]
+            r["features_tif_gb"] = round(cells_whole * spec.embed_dim * 2 * 0.75 / 1e9, 1)   # int16, deflate ~0.75
+            _pca_png(Fa, os.path.join(out_dir, f"pca_{bb}_s{st}_t{spec.tile_size}.png"))
+            del model
+            if dev.startswith("cuda"):
+                torch.cuda.empty_cache()
+        except Exception as e:  # noqa: BLE001 - one configuration that fails does not stop the comparison
+            r["error"] = f"{type(e).__name__}: {e}"
+            _say("  error:", r["error"])
+        rows.append(r)
+    R = {"mosaic": mosaic, "device": dev, "precision": precision, "size": size, "shift_px": shift_px, "io": io,
+         "configs": rows}
+    from canobsia import provenance
+    R["versions"] = provenance.versions()
+    with open(os.path.join(out_dir, "results_configurations.json"), "w", encoding="utf-8") as f:
+        json.dump(R, f, indent=1, default=str)
+    rep = os.path.join(out_dir, "rapport_configurations.md")
+    with open(rep, "w", encoding="utf-8") as f:
+        f.write(_report_compare(R))
+    _say("report:", rep)
+    return {"report": rep.replace("\\", "/"), "configs": rows}
+
+
+def _report_compare(R):
+    L = ["# Comparaison de configurations de features", "",
+         f"Mosaïque : `{R['mosaic']}`, 2 découpes de {R['size']} px décalées de {R['shift_px']} px, {R['device']}, "
+         f"{R['precision']}.", "",
+         "| Configuration | Cellule (m) | Dim. | Découpe (s) | Mosaïque entière (h) | Features tif (Go) | "
+         "Motif de grille (%) | Même sol A/B (corr.) | Max. abs. (int16 si < 65) | Erreur |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in R["configs"]:
+        if "error" in r:
+            L.append(f"| {r['label']} | | | | | | | | | {r['error'][:120]} |")
+            continue
+        ov = r.get("overlap_A_B")
+        L.append(f"| {r['label']} | {r['cell_m']} | {r['dim']} | {r['seconds_crop']} | {r['whole_mosaic_h']} | "
+                 f"{r['features_tif_gb']} | {r['grid_amplitude_pct'] if r['grid_amplitude_pct'] is not None else 'n.d.'} | {ov['corr'] if ov else 'n.d.'} | {r['max_abs']} | |")
+    L += ["", "Lecture :", "",
+          "- *Motif de grille* : variation périodique de la norme des features au pas des tuiles, en % "
+          "(0 = aucun motif). Sur Bouamir, v2 au pas 126 donnait environ 3 %.",
+          "- *Même sol A/B* : corrélation des features d'un même sol calculées dans deux découpes dont les tuiles "
+          "tombent différemment ; elle mesure la sensibilité à la position des tuiles (1 = aucune).",
+          "- *Mosaïque entière* : extrapolation à toute la mosaïque, lecture comprise, sur cette machine.",
+          "- *Features tif* : taille d'une carte de features en int16 compressée (ordre de grandeur), à supprimer "
+          "après extraction des couronnes.", ""]
     return "\n".join(L) + "\n"

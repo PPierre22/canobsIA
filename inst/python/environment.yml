@@ -16,3 +16,5 @@ dependencies:
   - pyyaml
   - pip
   - truststore
+  - pillow
+  - pyarrow   # Parquet files of the extraction of crowns

@@ -8,6 +8,7 @@ cia_features(
   mosaics,
   out_dir,
   mode = c("v2", "legacy"),
+  backbone = "dinov2_vits14",
   device = "auto",
   stride = NULL,
   batch_size = 8,
@@ -15,7 +16,10 @@ cia_features(
   weights = NULL,
   overwrite = FALSE,
   pattern = NULL,
-  precision = c("auto", "fp32", "fp16", "bf16")
+  precision = c("auto", "fp32", "fp16", "bf16"),
+  tile_size = NULL,
+  resolution = NULL,
+  weights_dir = NULL
 )
 }
 \arguments{
@@ -26,16 +30,21 @@ contains "mask" are ignored; the date is read in the name (YYYYMMDD).}
 
 \item{mode}{\code{"v2"} or \code{"legacy"}.}
 
+\item{backbone}{model, see \code{\link[=cia_backbones]{cia_backbones()}}: \code{"dinov2_vits14"} (default, that of the article and of DL_pheno),
+\code{"dinov3_vits16"}, \code{"dinov3_vitl16_sat"}, \code{"dinov2_vitb14_reg4_plantnet"} (local weights), ...}
+
 \item{device}{\code{"auto"}, \code{"cuda"}, \code{"cpu"} (or \code{"cuda:1"}, \code{"mps"}).}
 
-\item{stride}{pixels between two tiles of 518 px (default 126 in v2, a multiple of 14; 130 in legacy).}
+\item{stride}{pixels between two tiles, a multiple of the patch size (default of the backbone: 126 for DINOv2,
+128 for DINOv3; 130 in legacy).}
 
 \item{batch_size}{tiles sent together to the GPU (lower it if the GPU runs out of memory).}
 
 \item{dtype}{v2 only: \code{"int16"} (values x 500, scale factor written in the file; read in physical units by
 terra) or \code{"float32"} (twice larger).}
 
-\item{weights}{local file of the DINOv2 weights (computers without internet access); NULL to download them.}
+\item{weights}{local file of the weights of the backbone (required for \code{"dinov2_vitb14_reg4_plantnet"}); NULL to
+use \code{weights_dir} or to download them.}
 
 \item{overwrite}{logical. Recomputes the maps that already exist.}
 
@@ -44,14 +53,26 @@ terra) or \code{"float32"} (twice larger).}
 \item{precision}{v2 only: \code{"auto"} (default: \code{"fp16"} on a CUDA GPU, \code{"fp32"} otherwise), \code{"fp32"}, \code{"fp16"} or
 \code{"bf16"}. On the bench of Bouamir (RTX 2000 Ada), fp16 is 2.2 times faster than fp32, with features within 0.1
 of fp32 (values between -20 and +20, correlation 0.999998); bf16 is as fast but less precise (0.8).}
+
+\item{tile_size}{pixels of the tiles given to the model, a multiple of the patch size (default of the backbone:
+518 for DINOv2, 512 for DINOv3).}
+
+\item{resolution}{pixel size (m) at which the model sees the mosaics, resampled on the fly (average when
+coarser, bilinear when finer); NULL (default) = native resolution. Use it to give every site the same ground
+resolution (e.g. 0.05 for mosaics at 4.2 and 5 cm).}
+
+\item{weights_dir}{folder of weights saved by \code{\link[=cia_download_weights]{cia_download_weights()}} (computers without internet); default
+the environment variable \code{CANOBSIA_WEIGHTS_DIR}, else download from Hugging Face.}
 }
 \value{
 A data.frame: mosaic, date, output, status ("done", "exists" or "error"), seconds, error.
 }
 \description{
-Computes, for every orthomosaic, a map of DINOv2 features: each patch of 14 x 14 pixels gets the vector of its
-token (384 values with ViT-S/14), written as a GeoTIFF with one band per dimension, at 1/14 of the resolution of
-the mosaic. This is the heavy step of the analyses (a GPU is strongly advised).
+Computes, for every orthomosaic, a map of features of a frozen vision model (DINOv2 ViT-S/14 by default, see
+\code{\link[=cia_backbones]{cia_backbones()}}): each patch of 14 x 14 pixels (16 x 16 for DINOv3) gets the vector of its token (384 values
+with ViT-S), written as a GeoTIFF with one band per dimension, at 1/14 (1/16) of the resolution of the mosaic.
+This is the heavy step of the analyses (a GPU is strongly advised). To build training data over series of
+mosaics, \code{\link[=cia_extract]{cia_extract()}} keeps only the cells of tree crowns, without writing these large files.
 }
 \details{
 Two modes:

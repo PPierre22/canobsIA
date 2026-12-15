@@ -1,6 +1,6 @@
 Package: canobsIA
 Title: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories
-Version: 0.1.0
+Version: 0.2.0
 Date: 2026-12-15
 Authors@R: c(
     person("Pierre", "Ploton", email = "p.ploton@gmail.com", role = c("aut", "cre")),
@@ -25,6 +25,7 @@ Imports:
     tools,
     utils
 Suggests:
+    arrow,
     canobsR,
     terra,
     testthat (>= 3.0.0)
