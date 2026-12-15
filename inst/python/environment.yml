@@ -7,6 +7,8 @@ channels:
 dependencies:
   - python=3.12
   - numpy
+  - libblas=*=*openblas   # not MKL: its OpenMP runtimes conflict with those of torch on Windows
+  - libopenblas=*=*pthreads*   # OpenBLAS without OpenMP
   - rasterio>=1.3
   - geopandas
   - scikit-learn

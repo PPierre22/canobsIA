@@ -10,8 +10,11 @@
 # conda-forge part of the environment (same list as inst/python/environment.yml)
 # pillow: from conda-forge, otherwise pip installs a wheel of Pillow (dependency of torchvision) whose DLLs conflict
 # with those of conda on Windows ("DLL load failed while importing _imaging")
-.cia_conda_pkgs <- c("python=3.12", "numpy", "rasterio>=1.3", "geopandas", "scikit-learn", "tqdm", "pyyaml", "pip",
-                     "truststore", "pillow")
+# libblas=*=*openblas + libopenblas pthreads (no OpenMP in OpenBLAS either): numpy / scipy with OpenBLAS, not MKL. MKL loads the OpenMP runtimes of conda-forge
+# (libiomp5md.dll + libomp.dll of Library/bin) which conflict with the libiomp5md.dll shipped by torch on Windows
+# ("OMP: Error #15", or "WinError 127 ... torch/lib/shm.dll" when numpy is imported before torch).
+.cia_conda_pkgs <- c("python=3.12", "numpy", "libblas=*=*openblas", "libopenblas=*=*pthreads*", "rasterio>=1.3", "geopandas", "scikit-learn",
+                     "tqdm", "pyyaml", "pip", "truststore", "pillow")
 # packages that must come from conda-forge, never from pip (compiled against the libraries of the environment)
 .cia_conda_only <- c("pillow", "numpy", "rasterio", "shapely", "pyproj", "fiona", "pyogrio")
 # pip part, installed after torch
@@ -298,6 +301,14 @@ cia_setup <- function(envname = "canobsia", conda = "auto", gpu = c("auto", "cud
       saveRDS(cfg, .cia_config_file())
    }
    st <- tryCatch(cia_selftest(), error = function(e) { .say("ko", conditionMessage(e)); FALSE })
+   omp <- tryCatch(.cia_python(c("-c", paste0("import json, canobsia.openmp as o, numpy, torch; ",
+                                                "print(json.dumps({'conflict': o.conflict(), 'runtimes': o.loaded()}))")),
+                               echo = FALSE), error = function(e) NULL)
+   omp <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(trimws(omp$stdout), "\n")[[1]], 1)), error = function(e) NULL)
+   if (is.null(omp)) .say("ko", "numpy + torch cannot be imported together: see canobsIA::cia_openmp_report()")
+   else if (isTRUE(omp$conflict)) .say("ko", "two OpenMP runtimes loaded by numpy + torch: ",
+                                      paste(basename(omp$runtimes), collapse = ", "), " (see cia_openmp_report())")
+   else .say("ok", "OpenMP: ", paste(unique(basename(omp$runtimes)), collapse = ", "))
    .say("ok", "configuration saved in ", .cia_config_file())
    if (!isTRUE(st)) warning("The self-test of the Python environment failed (see above): cia_features() will not work. ",
                             "Run cia_setup() again, or cia_setup(reinstall = TRUE). Log: ", log, call. = FALSE)
