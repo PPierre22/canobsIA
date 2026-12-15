@@ -101,8 +101,23 @@ def _trust_system_certificates():
         pass
 
 
+def _preload_native_libraries():
+    """
+    Loads Pillow and rasterio before torch. On Windows, a DLL is loaded once per process under its name: if torch is
+    imported first, the libraries it ships (e.g. zlib, libjpeg) are already loaded when Pillow of conda-forge asks
+    for its own, and the import of PIL fails with "DLL load failed while importing _imaging" (seen on Windows with
+    torch 2.11 cu128). In this order, both work.
+    """
+    for mod in ("PIL.Image", "rasterio"):
+        try:
+            importlib.import_module(mod)
+        except Exception:  # noqa: BLE001 - reported later by the code that needs it (info, selftest)
+            pass
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    _preload_native_libraries()
     _trust_system_certificates()
     cmd = argv[0] if argv else "info"
     if cmd == "info":

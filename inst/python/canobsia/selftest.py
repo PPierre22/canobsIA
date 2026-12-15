@@ -1,8 +1,9 @@
 """
-Self-test of the environment: feature map (mode v2) of a small synthetic mosaic with an untrained DINOv2 ViT-S/14
-(no download), on the default device. Checks that torch, timm and rasterio work together.
+Self-test of the environment: feature map (mode v2) of a small synthetic mosaic, through exactly the code that
+cia_features() runs (canobsia.features.run), with an untrained DINOv2 ViT-S/14 whose weights are given as a local
+file (no download). Checks that torch, timm, torchvision, Pillow and rasterio load together in the same order as in
+a real computation, on the default device.
 """
-import importlib
 import os
 import tempfile
 import time
@@ -11,35 +12,35 @@ import numpy as np
 
 
 def run(device="auto"):
-    import rasterio
-    import timm
-    from rasterio.transform import from_origin
-
-    from canobsia import backbones, device as _device
-    from canobsia.features import v2
-
     t0 = time.time()
-    # the imports that the feature maps need, one by one, so that a broken one is named (e.g. a DLL of Pillow)
-    for mod in ("numpy", "PIL.Image", "torch", "torchvision", "timm", "rasterio"):
-        try:
-            importlib.import_module(mod)
-        except Exception as e:  # noqa: BLE001 - reported to R
-            return {"ok": False, "error": f"import of {mod} failed: {type(e).__name__}: {e}",
-                    "seconds": round(time.time() - t0, 1)}
-    dev = _device.resolve(device)
-    with tempfile.TemporaryDirectory() as d:
-        src = os.path.join(d, "20260101_Test_ORTHO.tif")
-        rng = np.random.default_rng(1)
-        img = rng.integers(1, 255, size=(3, 600, 700), dtype=np.uint8)
-        with rasterio.open(src, "w", driver="GTiff", width=700, height=600, count=3, dtype="uint8",
-                           crs="EPSG:32632", transform=from_origin(500000, 400000, 0.05, 0.05)) as f:
-            f.write(img)
-        spec = backbones.spec("dinov2_vits14")
-        model = timm.create_model(spec.timm_name, pretrained=False, img_size=spec.tile_size).eval().to(dev)
-        out = os.path.join(d, "feat.tif")
-        v2.compute(src, out, model, spec, device=dev, stride=126, batch_size=4, dtype="float32")
-        with rasterio.open(out) as f:
-            a = f.read()
-            ok = (f.count == 384 and f.width == 50 and f.height == 43 and bool(np.isfinite(a).all())
-                  and abs(f.transform.a - 0.7) < 1e-9)
-    return {"ok": ok, "device": dev, "seconds": round(time.time() - t0, 1)}
+    try:
+        import rasterio
+        from rasterio.transform import from_origin
+
+        from canobsia import backbones, device as _device, features
+        dev = _device.resolve(device)
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "20260101_Test_ORTHO.tif")
+            rng = np.random.default_rng(1)
+            img = rng.integers(1, 255, size=(3, 600, 700), dtype=np.uint8)
+            with rasterio.open(src, "w", driver="GTiff", width=700, height=600, count=3, dtype="uint8",
+                               crs="EPSG:32632", transform=from_origin(500000, 400000, 0.05, 0.05)) as f:
+                f.write(img)
+            import timm
+            import torch
+            spec = backbones.spec("dinov2_vits14")
+            weights = os.path.join(d, "untrained.pth")
+            torch.save(timm.create_model(spec.timm_name, pretrained=False, img_size=spec.tile_size).state_dict(),
+                       weights)
+            res = features.run([src], os.path.join(d, "out"), mode="v2", weights=weights, device=dev,
+                               batch_size=4, dtype="float32")
+            if res[0]["status"] != "done":
+                return {"ok": False, "device": dev, "error": res[0]["error"], "seconds": round(time.time() - t0, 1)}
+            with rasterio.open(res[0]["output"]) as f:
+                a = f.read()
+                ok = (f.count == 384 and f.width == 50 and f.height == 43 and bool(np.isfinite(a).all())
+                      and abs(f.transform.a - 0.7) < 1e-9)
+    except Exception as e:  # noqa: BLE001 - reported to R
+        return {"ok": False, "error": f"{type(e).__name__}: {e}", "seconds": round(time.time() - t0, 1)}
+    return {"ok": ok, "device": dev, "seconds": round(time.time() - t0, 1),
+            **({} if ok else {"error": "unexpected feature map (size, transform or values)"})}
