@@ -83,8 +83,24 @@ def _crop_cli(argv):
     return 0
 
 
+def _trust_system_certificates():
+    """
+    HTTPS through the certificate store of the system (truststore), unless a bundle is given (SSL_CERT_FILE):
+    on the networks that inspect HTTPS, the downloads of the weights (Hugging Face) then work as in the browser.
+    """
+    import os
+    if os.environ.get("SSL_CERT_FILE"):
+        return
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:  # noqa: BLE001 - optional (truststore absent): default certificates of Python
+        pass
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    _trust_system_certificates()
     cmd = argv[0] if argv else "info"
     if cmd == "info":
         print(json.dumps(_versions()))

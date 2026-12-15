@@ -50,6 +50,9 @@ cia_config <- function() {
       v[x[1]] <- if (dir.exists(d)) d else ""
    }
    v["GDAL_DRIVER_PATH"] <- ""
+   # certificate bundle given to cia_setup() (network that inspects HTTPS): used by the downloads of the weights
+   b <- cia_config()$ca_bundle
+   if (!is.null(b) && file.exists(b)) v[c("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")] <- b
    v
 }
 

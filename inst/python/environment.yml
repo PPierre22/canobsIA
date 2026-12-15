@@ -13,3 +13,4 @@ dependencies:
   - tqdm
   - pyyaml
   - pip
+  - truststore

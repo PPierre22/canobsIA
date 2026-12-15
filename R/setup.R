@@ -8,7 +8,8 @@
 #  - every step prints [OK], [--] or [!!]; the whole output goes to a log file.
 
 # conda-forge part of the environment (same list as inst/python/environment.yml)
-.cia_conda_pkgs <- c("python=3.12", "numpy", "rasterio>=1.3", "geopandas", "scikit-learn", "tqdm", "pyyaml", "pip")
+.cia_conda_pkgs <- c("python=3.12", "numpy", "rasterio>=1.3", "geopandas", "scikit-learn", "tqdm", "pyyaml", "pip",
+                     "truststore")
 # pip part, installed after torch
 .cia_pip_pkgs <- c("timm>=1.0")
 .cia_pip_legacy <- c("torchgeo>=0.5,<0.8")
@@ -73,11 +74,50 @@
    r$status == 0 && grepl("GPU", r$stdout)
 }
 
+# CA bundle: the certificates of conda (certifi) + the certificate given by the user (e.g. the one of an institution
+# whose network inspects HTTPS), so that the sites not inspected stay verifiable too (same as canobsR)
+.ca_bundle <- function(cert, conda) {
+   root <- dirname(dirname(conda))
+   base <- c(file.path(root, "Library", "ssl", "cacert.pem"), file.path(root, "ssl", "cacert.pem"),
+             Sys.glob(file.path(root, "Lib", "site-packages", "certifi", "cacert.pem")),
+             Sys.glob(file.path(root, "lib", "python3*", "site-packages", "certifi", "cacert.pem")))
+   base <- base[file.exists(base)]
+   out <- file.path(.cia_config_dir(), "ca_bundle.pem")
+   writeLines(c(if (length(base)) readLines(base[1], warn = FALSE), "", readLines(cert, warn = FALSE)), out)
+   .say("info", "certificates: ", basename(cert), if (length(base)) " + those of conda", " -> ", out)
+   normalizePath(out, winslash = "/")
+}
+
+.conda_version <- function(conda) {
+   r <- .run(conda, "--version")
+   v <- regmatches(r$stdout, regexpr("[0-9]+\\.[0-9]+(\\.[0-9]+)?", r$stdout))
+   if (length(v)) v else "0.0"
+}
+
+# The few lines of an output of conda or pip that say what went wrong, for the console (all is in the log)
+.error_lines <- function(txt, n = 4) {
+   l <- trimws(unlist(strsplit(txt, "\n")))
+   l <- l[grepl("error|exception|failed|denied|not found|unsatisf|conflict|No matching", l, ignore.case = TRUE) &
+          !grepl("^Retrying|notices", l)]
+   l <- unique(substr(l, 1, 220))
+   utils::tail(l, n)
+}
+
+# Explanations of the SSL errors of institutional networks (the IT inspects HTTPS with its own certificate)
+.ssl_help <- function(fun = "cia_setup") {
+   .say("info", "SSL / certificate errors: the network of your institution probably inspects HTTPS (its certificate ",
+        "is not known to conda / pip) or blocks the servers of conda-forge. Options:")
+   .say("info", "  - ask the IT for the CA certificate of the institution (.pem or .crt), then ",
+        fun, "(ssl_verify = \"C:/path/institution_ca.pem\") (it is remembered for the next runs);")
+   .say("info", "  - if canobsR::canobs_setup() worked with such a certificate, cia_setup() reuses it automatically;")
+   .say("info", "  - or run ", fun, "() once from another network (the environment then stays installed).")
+}
+
 #' Installs the Python environment of canobsIA
 #'
 #' Creates a conda environment (conda-forge) with Python, rasterio and geopandas, then installs torch (GPU or CPU
 #' build), timm and, for the legacy feature maps, torchgeo < 0.8. Uses the conda of canobsR if
-#' [canobsR::canobs_setup()] was run, or any conda / Miniforge found on the computer.
+#' `canobsR::canobs_setup()` was run, or any conda / Miniforge found on the computer.
 #'
 #' @param envname name of the conda environment.
 #' @param conda path of the conda executable, or "auto".
@@ -88,85 +128,139 @@
 #'   NVIDIA driver supports (see <https://pytorch.org/get-started/locally/>).
 #' @param legacy logical. Also installs torchgeo < 0.8, needed by `cia_features(mode = "legacy")`.
 #' @param reinstall logical. Removes and recreates the environment.
+#' @param ssl_verify certificates used for HTTPS (conda, pip, downloads of the model weights). `"auto"` (default):
+#'   the certificate remembered by a previous `cia_setup()` or by `canobsR::canobs_setup()` if any, else the
+#'   certificate store of the operating system (it holds the certificates that the IT of an institution installs
+#'   when its network inspects HTTPS, the cause of "CondaSSLError ... CERTIFICATE_VERIFY_FAILED"). Or the path of a
+#'   CA certificate file (`.pem` or `.crt`, given by the IT), added to the certificates of conda and remembered.
+#' @param mirror logical. If conda-forge cannot be reached at `conda.anaconda.org`, try its mirror
+#'   `repo.prefix.dev` (same packages).
 #' @return The configuration (invisibly), also saved for the next sessions (see [cia_config()]).
 #' @export
 cia_setup <- function(envname = "canobsia", conda = "auto", gpu = c("auto", "cuda", "cpu"), torch_index = NULL,
-                      legacy = TRUE, reinstall = FALSE) {
+                      legacy = TRUE, reinstall = FALSE, ssl_verify = "auto", mirror = TRUE) {
    gpu <- match.arg(gpu)
    dir.create(.cia_config_dir(), recursive = TRUE, showWarnings = FALSE)
    log <- file.path(.cia_config_dir(), paste0("setup_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".log"))
    old <- options(canobsIA.setup_log = log); on.exit(options(old), add = TRUE)
    .say("info", "full log: ", log)
+   fail <- function(...) stop(paste0(...), "\nFull log: ", log, call. = FALSE)
 
-   .say("step", "conda")
+   .say("step", "1/4 conda")
    if (identical(conda, "auto")) conda <- .find_conda()
    if (is.null(conda) || !file.exists(conda)) {
       .say("ko", "no conda found. Run canobsR::canobs_setup() first (it installs Miniforge), or install Miniforge ",
            "(https://conda-forge.org/download/) and give its path: cia_setup(conda = \"...\")")
-      stop("conda not found.", call. = FALSE)
+      fail("conda not found.")
    }
-   .say("ok", conda)
+   cver <- .conda_version(conda)
+   .say("ok", "conda ", cver, ": ", conda)
 
-   .say("step", "environment ", envname)
+   # certificates: the one given, else the one remembered by cia_setup() or by canobsR::canobs_setup()
+   prev <- cia_config()
+   if (identical(ssl_verify, "auto")) {
+      cands <- c(prev$ssl_cert, if (requireNamespace("canobsR", quietly = TRUE))
+                 tryCatch(canobsR::canobs_config()$ssl_cert, error = function(e) NULL))
+      cands <- as.character(unlist(cands))
+      cands <- cands[nzchar(cands) & file.exists(cands)]
+      if (length(cands)) { ssl_verify <- cands[1]; .say("info", "certificate reused: ", ssl_verify) }
+   }
+   ssl_cert <- NULL; bundle <- NULL
+   if (!identical(ssl_verify, "auto")) {
+      if (!file.exists(ssl_verify)) fail("Certificate file not found: ", ssl_verify)
+      ssl_cert <- normalizePath(ssl_verify, winslash = "/")
+      bundle <- .ca_bundle(ssl_cert, conda)
+   }
+   # conda: certificate bundle given, else the certificate store of the system (truststore, conda >= 23.9), which
+   # holds the certificates that the IT installs on the computers of an institution whose network inspects HTTPS
+   ssl_modes <- if (!is.null(bundle)) list(c(CONDA_SSL_VERIFY = bundle))
+                else if (numeric_version(cver) >= "23.9") list(c(CONDA_SSL_VERIFY = "truststore"), character(0))
+                else list(character(0))
+   cenv <- c(CONDA_NUMBER_CHANNEL_NOTICES = "0")
+
+   .say("step", "2/4 Python environment '", envname, "' (conda-forge)")
    envdir <- .conda_env_dir(conda, envname)
    if (!is.null(envdir) && reinstall) {
       .say("info", "removal of ", envdir)
-      .run(conda, c("env", "remove", "-y", "-n", envname))
+      .run(conda, c("env", "remove", "-y", "-n", envname), env = cenv)
+      if (dir.exists(envdir)) unlink(envdir, recursive = TRUE)
       envdir <- NULL
    }
    if (is.null(envdir)) {
-      .say("info", "creation (conda-forge, a few minutes)")
-      .run(conda, c("create", "-y", "-n", envname, "--override-channels", "-c", "conda-forge", .cia_conda_pkgs))
+      chans <- c("conda-forge", if (isTRUE(mirror)) "https://repo.prefix.dev/conda-forge")
+      r <- list(status = 1L, stdout = "", stderr = ""); ssl_error <- FALSE
+      for (ch in chans) {
+         for (m in ssl_modes) {
+            .say("info", "try: ", if (ch == "conda-forge") "conda-forge (conda.anaconda.org)" else paste("mirror", ch),
+                 if (length(m)) paste0(" [certificates: ", m[[1]], "]"), " (a few minutes)")
+            r <- .run(conda, c("create", "-y", "-n", envname, "--override-channels", "-c", ch, .cia_conda_pkgs),
+                      env = c(cenv, m))
+            if (r$status == 0) break
+            txt <- paste(r$stdout, r$stderr)
+            ssl_error <- ssl_error || grepl("SSL|certificate", txt, ignore.case = TRUE)
+            for (l in .error_lines(txt)) .say("info", "  ", l)
+            .run(conda, c("env", "remove", "-y", "-n", envname), env = cenv)
+            if (!grepl("SSL|certificate|truststore|ssl_verify", txt, ignore.case = TRUE)) break
+         }
+         if (r$status == 0) break
+      }
       envdir <- .conda_env_dir(conda, envname)
-      if (is.null(envdir)) {
-         .say("ko", "conda could not create the environment (see the log)")
-         stop("Creation of the environment failed.", call. = FALSE)
+      if (r$status != 0 || is.null(envdir)) {
+         .say("ko", "conda could not create the environment.")
+         if (ssl_error) .ssl_help()
+         else .say("info", "Frequent causes: no internet / proxy, antivirus, disk full. See the log.")
+         fail("Creation of the Python environment failed",
+              if (ssl_error) " (SSL certificate error: see the options above)" else "", ".")
       }
       .say("ok", "environment created: ", envdir)
    } else .say("ok", "environment already there (reinstall = TRUE recreates it)")
    py <- .env_python_of(envdir)
-   if (is.null(py)) stop("No Python in ", envdir, ": run cia_setup(reinstall = TRUE).", call. = FALSE)
-   pip <- function(...) .run(py, c("-m", "pip", "install", "--upgrade", ...), env = .env_vars(envdir), echo = FALSE)
+   if (is.null(py)) fail("No Python in ", envdir, ": run cia_setup(reinstall = TRUE).")
 
-   .say("step", "torch")
+   # pip uses the certificate store of the system (truststore: pip >= 24.2), or the bundle given
+   penv <- c(.env_vars(envdir), if (!is.null(bundle)) c(PIP_CERT = bundle, SSL_CERT_FILE = bundle,
+                                                        REQUESTS_CA_BUNDLE = bundle))
+   pip <- function(what, ...) {
+      r <- .run(py, c("-m", "pip", "install", "--upgrade", "--disable-pip-version-check", ...), env = penv)
+      if (r$status != 0) {
+         txt <- paste(r$stdout, r$stderr)
+         .say("ko", "installation of ", what, " failed:")
+         for (l in .error_lines(txt)) .say("info", "  ", l)
+         if (grepl("SSL|certificate", txt, ignore.case = TRUE)) .ssl_help()
+         fail("Installation of ", what, " failed.")
+      }
+      invisible(r)
+   }
+
+   .say("step", "3/4 torch")
    if (gpu == "auto") gpu <- if (.has_nvidia_gpu()) "cuda" else "cpu"
    if (is.null(torch_index)) {
       torch_index <- if (gpu == "cpu" && Sys.info()[["sysname"]] != "Darwin") "https://download.pytorch.org/whl/cpu"
                      else if (gpu == "cuda" && .is_windows()) "https://download.pytorch.org/whl/cu128"
                      else ""
    }
-   .say("info", "build ", gpu, if (nzchar(torch_index)) paste0(", index ", torch_index), " (several GB for CUDA)")
-   r <- pip(c("torch", "torchvision", if (nzchar(torch_index)) c("--index-url", torch_index)))
-   if (r$status != 0) {
-      .say("ko", "installation of torch failed (see the log). Check the internet access, or choose another ",
-           "torch_index (CUDA version supported by the NVIDIA driver).")
-      stop("Installation of torch failed.", call. = FALSE)
-   }
+   .say("info", "build ", gpu, if (nzchar(torch_index)) paste0(", index ", torch_index),
+        if (gpu == "cuda") " (2-3 GB, 5-20 min)")
+   pip("torch", c("torch", "torchvision", if (nzchar(torch_index)) c("--index-url", torch_index)))
    .say("ok", "torch installed")
+   pip(paste(c("timm", if (legacy) "torchgeo"), collapse = " and "), c(.cia_pip_pkgs, if (legacy) .cia_pip_legacy))
+   .say("ok", "timm", if (legacy) " and torchgeo", " installed")
 
-   .say("step", "timm", if (legacy) " and torchgeo (legacy mode)")
-   r <- pip(c(.cia_pip_pkgs, if (legacy) .cia_pip_legacy))
-   if (r$status != 0) {
-      .say("ko", "installation failed (see the log)")
-      stop("Installation of timm / torchgeo failed.", call. = FALSE)
-   }
-   .say("ok", "installed")
-
-   cfg <- list(conda = conda, envname = envname, envdir = envdir, python = py, gpu = gpu,
-               torch_index = torch_index, date = Sys.time())
+   cfg <- list(conda = conda, envname = envname, envdir = envdir, python = py, gpu = gpu, torch_index = torch_index,
+               ssl_cert = ssl_cert, ca_bundle = bundle, date = format(Sys.time()), log = log)
    saveRDS(cfg, .cia_config_file())
 
-   .say("step", "check")
-   v <- tryCatch(cia_info(), error = function(e) NULL)
-   if (is.null(v)) {
-      .say("ko", "python -m canobsia info failed (see the log)")
-   } else {
+   .say("step", "4/4 check")
+   v <- tryCatch(cia_info(), error = function(e) { .say("ko", conditionMessage(e)); NULL })
+   if (!is.null(v)) {
       .say("ok", "Python ", v$python, ", canobsia ", v$canobsia, ", torch ", v$torch, ", timm ", v$timm)
       if (isTRUE(v$cuda_available)) .say("ok", "GPU: ", paste(v$gpus$name, collapse = ", "))
-      else .say(if (gpu == "cuda") "ko" else "no", "no CUDA GPU seen by torch: computations on the CPU (slow)")
+      else .say(if (gpu == "cuda") "ko" else "no", "no CUDA GPU seen by torch: computations on the CPU (slow)",
+                if (gpu == "cuda") ". Try another CUDA build: cia_setup(reinstall = TRUE, torch_index = \"https://download.pytorch.org/whl/cu126\")")
       cfg$versions <- v
       saveRDS(cfg, .cia_config_file())
    }
    tryCatch(cia_selftest(), error = function(e) .say("ko", conditionMessage(e)))
+   .say("ok", "configuration saved in ", .cia_config_file())
    invisible(cfg)
 }
