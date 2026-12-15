@@ -62,10 +62,11 @@ def _features_cli(argv):
     p.add_argument("--weights", default=None, help="local weights file (offline use)")
     p.add_argument("--device", default="auto")
     p.add_argument("--stride", type=int, default=None, help="pixels between tiles (v2: 126, legacy: 130)")
-    p.add_argument("--batch-size", type=int, default=16)
+    p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--num-workers", type=int, default=0)
     p.add_argument("--dtype", default="int16", choices=["int16", "float32"], help="v2 only")
-    p.add_argument("--precision", default="fp32", choices=["fp32", "fp16", "bf16"], help="v2 only")
+    p.add_argument("--precision", default="auto", choices=["auto", "fp32", "fp16", "bf16"],
+                   help="v2 only; auto = fp16 on CUDA GPU, fp32 otherwise")
     p.add_argument("--overwrite", action="store_true")
     a = p.parse_args(argv)
     from canobsia import features

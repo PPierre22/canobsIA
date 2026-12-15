@@ -10,12 +10,12 @@ cia_features(
   mode = c("v2", "legacy"),
   device = "auto",
   stride = NULL,
-  batch_size = 16,
+  batch_size = 8,
   dtype = c("int16", "float32"),
   weights = NULL,
   overwrite = FALSE,
   pattern = NULL,
-  precision = c("fp32", "fp16", "bf16")
+  precision = c("auto", "fp32", "fp16", "bf16")
 )
 }
 \arguments{
@@ -41,8 +41,9 @@ terra) or \code{"float32"} (twice larger).}
 
 \item{pattern}{optional regular expression that the names of the mosaics must match.}
 
-\item{precision}{v2 only: \code{"fp32"} (default), \code{"fp16"} or \code{"bf16"} (faster on recent GPUs, features very close but
-not identical; see \code{\link[=cia_benchmark]{cia_benchmark()}}).}
+\item{precision}{v2 only: \code{"auto"} (default: \code{"fp16"} on a CUDA GPU, \code{"fp32"} otherwise), \code{"fp32"}, \code{"fp16"} or
+\code{"bf16"}. On the bench of Bouamir (RTX 2000 Ada), fp16 is 2.2 times faster than fp32, with features within 0.1
+of fp32 (values between -20 and +20, correlation 0.999998); bf16 is as fast but less precise (0.8).}
 }
 \value{
 A data.frame: mosaic, date, output, status ("done", "exists" or "error"), seconds, error.

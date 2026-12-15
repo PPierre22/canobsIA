@@ -19,8 +19,9 @@
 #' @param batch_size tiles sent together to the GPU (lower it if the GPU runs out of memory).
 #' @param dtype v2 only: `"int16"` (values x 500, scale factor written in the file; read in physical units by
 #'   terra) or `"float32"` (twice larger).
-#' @param precision v2 only: `"fp32"` (default), `"fp16"` or `"bf16"` (faster on recent GPUs, features very close but
-#'   not identical; see [cia_benchmark()]).
+#' @param precision v2 only: `"auto"` (default: `"fp16"` on a CUDA GPU, `"fp32"` otherwise), `"fp32"`, `"fp16"` or
+#'   `"bf16"`. On the bench of Bouamir (RTX 2000 Ada), fp16 is 2.2 times faster than fp32, with features within 0.1
+#'   of fp32 (values between -20 and +20, correlation 0.999998); bf16 is as fast but less precise (0.8).
 #' @param weights local file of the DINOv2 weights (computers without internet access); NULL to download them.
 #' @param overwrite logical. Recomputes the maps that already exist.
 #' @param pattern optional regular expression that the names of the mosaics must match.
@@ -33,8 +34,8 @@
 #' }
 #' @export
 cia_features <- function(mosaics, out_dir, mode = c("v2", "legacy"), device = "auto", stride = NULL,
-                         batch_size = 16, dtype = c("int16", "float32"), weights = NULL, overwrite = FALSE,
-                         pattern = NULL, precision = c("fp32", "fp16", "bf16")) {
+                         batch_size = 8, dtype = c("int16", "float32"), weights = NULL, overwrite = FALSE,
+                         pattern = NULL, precision = c("auto", "fp32", "fp16", "bf16")) {
    mode <- match.arg(mode); dtype <- match.arg(dtype); precision <- match.arg(precision)
    mosaics <- normalizePath(mosaics, winslash = "/", mustWork = TRUE)
    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)

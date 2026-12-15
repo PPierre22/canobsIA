@@ -23,7 +23,7 @@ def output_path(mosaic, out_dir, mode):
 
 
 def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, device="auto", stride=None,
-        batch_size=16, num_workers=0, dtype="int16", overwrite=False, pattern=None, precision="fp32"):
+        batch_size=8, num_workers=0, dtype="int16", overwrite=False, pattern=None, precision="auto"):
     """
     Feature maps of the orthomosaics `inputs` (files and/or folders) written in `out_dir`.
 
@@ -40,7 +40,12 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
         raise FileNotFoundError(f"no orthomosaic (.tif) found in {inputs}")
     os.makedirs(out_dir, exist_ok=True)
     dev = _device.resolve(device)
-    print(f"[canobsia] {len(found)} orthomosaic(s), mode {mode}, backbone {backbone}, device {dev}", flush=True)
+    # fp16 on CUDA GPUs: 2.2 x faster, features within 0.1 of fp32 (correlation 0.999998; bench of 2026-12-15 on
+    # Bouamir, RTX 2000 Ada). fp32 elsewhere (no gain on CPU).
+    if precision == "auto":
+        precision = "fp16" if dev.startswith("cuda") else "fp32"
+    print(f"[canobsia] {len(found)} orthomosaic(s), mode {mode}, backbone {backbone}, device {dev}"
+          + (f", {precision}" if mode == "v2" else ""), flush=True)
     model, spec = backbones.load(backbone, weights=weights, device=dev)
 
     results = []
