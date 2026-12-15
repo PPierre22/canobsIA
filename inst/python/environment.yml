@@ -1,0 +1,15 @@
+# Python environment of canobsIA / canobsia (created by canobsIA::cia_setup()).
+# conda-forge for Python and the geospatial stack (GDAL, PROJ); torch is added afterwards with pip, from the index
+# that matches the GPU (CUDA) or the CPU.
+name: canobsia
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - rasterio>=1.3
+  - geopandas
+  - scikit-learn
+  - tqdm
+  - pyyaml
+  - pip

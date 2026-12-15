@@ -1,0 +1,76 @@
+"""
+Feature maps of orthomosaics: every patch of 14 x 14 pixels of the mosaic gets the vector of its DINOv2 token
+(384 values for ViT-S/14), written as a GeoTIFF with one band per dimension, at 1/14 of the resolution of the mosaic.
+
+Two modes:
+  - "v2" (default): weighted mean of the overlapping tiles, inputs normalised as DINOv2 expects, nodata handled,
+    values kept in physical units (int16 with a scale factor, or float32), memory bounded (rolling buffer).
+  - "legacy": exact port of feature_maps_gen.py of DL_pheno (H. Tulet), kept to reproduce the feature maps on which
+    the existing deciduousness regression was trained. Needs torchgeo < 0.8. Its known defects are kept on purpose
+    (see canobsia/features/legacy.py and the README).
+"""
+import os
+import time
+
+from canobsia import mosaics as _mosaics
+
+
+def output_path(mosaic, out_dir, mode):
+    name = os.path.basename(mosaic)
+    if mode == "legacy":
+        return os.path.join(out_dir, name.split(".")[0] + "_feat.tif")   # same name as DL_pheno
+    return os.path.join(out_dir, os.path.splitext(name)[0] + "_feat_v2.tif")
+
+
+def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, device="auto", stride=None,
+        batch_size=16, num_workers=0, dtype="int16", overwrite=False, pattern=None):
+    """
+    Feature maps of the orthomosaics `inputs` (files and/or folders) written in `out_dir`.
+
+    Returns a list of dicts {mosaic, date, output, status ("done" | "exists" | "error"), seconds, error}.
+    """
+    from canobsia import backbones, device as _device
+
+    if mode not in ("v2", "legacy"):
+        raise ValueError("mode must be 'v2' or 'legacy'")
+    if mode == "legacy" and backbone != "dinov2_vits14":
+        raise ValueError("mode='legacy' only exists for backbone='dinov2_vits14'")
+    found = _mosaics.find(inputs, pattern=pattern)
+    if not found:
+        raise FileNotFoundError(f"no orthomosaic (.tif) found in {inputs}")
+    os.makedirs(out_dir, exist_ok=True)
+    dev = _device.resolve(device)
+    print(f"[canobsia] {len(found)} orthomosaic(s), mode {mode}, backbone {backbone}, device {dev}", flush=True)
+    model, spec = backbones.load(backbone, weights=weights, device=dev)
+
+    results = []
+    for i, m in enumerate(found, 1):
+        out = output_path(m["path"], out_dir, mode)
+        r = {"mosaic": m["path"], "date": m["date"], "output": out.replace("\\", "/"), "status": None,
+             "seconds": None, "error": None}
+        if os.path.exists(out) and not overwrite:
+            r["status"] = "exists"
+            print(f"[canobsia] {i}/{len(found)} {m['name']}: exists, skipped (overwrite=True to redo)", flush=True)
+            results.append(r)
+            continue
+        print(f"[canobsia] {i}/{len(found)} {m['name']}", flush=True)
+        t0 = time.time()
+        try:
+            if mode == "legacy":
+                from canobsia.features import legacy
+                legacy.compute(m["path"], out, model, device=dev, stride=stride or 130, batch_size=batch_size,
+                               num_workers=num_workers)
+            else:
+                from canobsia.features import v2
+                v2.compute(m["path"], out, model, spec, device=dev, stride=stride or 126, batch_size=batch_size,
+                           dtype=dtype, backbone_name=backbone)
+            r["status"] = "done"
+        except Exception as e:  # noqa: BLE001 - one bad mosaic does not stop the series
+            r["status"] = "error"
+            r["error"] = f"{type(e).__name__}: {e}"
+            print(f"[canobsia]   error: {r['error']}", flush=True)
+            if os.path.exists(out):
+                os.remove(out)
+        r["seconds"] = round(time.time() - t0, 1)
+        results.append(r)
+    return results

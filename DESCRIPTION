@@ -1,0 +1,33 @@
+Package: canobsIA
+Title: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories
+Version: 0.1.0
+Date: 2026-12-15
+Authors@R: c(
+    person("Pierre", "Ploton", role = c("aut", "cre")),
+    person("Hadrien", "Tulet", role = "aut",
+           comment = "Author of DL_pheno, from which the deep learning code comes"),
+    person("Hugo", "Leblanc", role = "ctb",
+           comment = "Design of the R / Python bridge, taken from canobsR"))
+Description: Deep learning analyses of the RGB orthomosaics produced by 'canobsR' for the canobs drone
+    observatories (<https://www.canobs.net>): feature maps computed with vision foundation models (DINOv2), and,
+    from them, maps of crown deciduousness and of phenophases. The computations are done by 'canobsia', a Python
+    package shipped with canobsIA and run in a separate conda environment that cia_setup() installs (torch, timm),
+    kept apart from the lighter environment of 'canobsR'.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Depends:
+    R (>= 4.0)
+Imports:
+    jsonlite,
+    processx (>= 3.5),
+    tools,
+    utils
+Suggests:
+    canobsR,
+    terra,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+URL: https://github.com/PPierre22/canobsIA
+BugReports: https://github.com/PPierre22/canobsIA/issues

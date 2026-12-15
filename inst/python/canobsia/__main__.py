@@ -1,0 +1,103 @@
+"""
+Command line of canobsia, used by the R package canobsIA (Python always runs in a separate process, never inside R).
+
+    python -m canobsia info                       versions of Python, canobsia, torch, CUDA, timm, rasterio (JSON)
+    python -m canobsia selftest                   feature maps of a small synthetic mosaic (CPU, no download)
+    python -m canobsia features IN [IN ...] -o OUT_DIR [--mode v2|legacy] [--device auto|cuda|cpu] [...]
+                                                  feature maps of orthomosaics (files or folders)
+    python -m canobsia call MODULE FUNCTION ARGS.json RESULT.json
+                                                  calls canobsia.MODULE.FUNCTION(**ARGS) and writes its result
+
+The protocol "call" is the one of canobspy (canobsR): R writes the arguments in a JSON file and reads the result
+in another one, so that R (terra, sf) and Python (GDAL, PROJ, CUDA) never share a process.
+"""
+import argparse
+import importlib
+import json
+import platform
+import sys
+import traceback
+
+
+def _origin():
+    """Folder of the canobsia actually imported (it must be the one of the installed R package canobsIA)."""
+    import os
+    import canobsia
+    return os.path.dirname(os.path.abspath(canobsia.__file__)).replace("\\", "/")
+
+
+def _versions():
+    import canobsia
+    out = {"python": platform.python_version(), "canobsia": canobsia.__version__,
+           "canobsia_path": _origin(), "executable": sys.executable.replace("\\", "/")}
+    for name in ("numpy", "torch", "torchvision", "timm", "torchgeo", "rasterio", "geopandas"):
+        try:
+            out[name] = importlib.import_module(name).__version__
+        except Exception as e:  # noqa: BLE001 - reported, not raised
+            out[name] = None
+            out[name + "_error"] = f"{type(e).__name__}: {e}"
+    try:
+        from canobsia.device import describe
+        out.update(describe())
+    except Exception as e:  # noqa: BLE001
+        out["device_error"] = f"{type(e).__name__}: {e}"
+    return out
+
+
+def _features_cli(argv):
+    p = argparse.ArgumentParser(prog="python -m canobsia features",
+                                description="Feature maps (DINOv2 tokens) of canobs orthomosaics.")
+    p.add_argument("inputs", nargs="+", help="orthomosaics (.tif) or folders of orthomosaics")
+    p.add_argument("-o", "--out-dir", required=True)
+    p.add_argument("--mode", default="v2", choices=["v2", "legacy"])
+    p.add_argument("--backbone", default="dinov2_vits14")
+    p.add_argument("--weights", default=None, help="local weights file (offline use)")
+    p.add_argument("--device", default="auto")
+    p.add_argument("--stride", type=int, default=None, help="pixels between tiles (v2: 126, legacy: 130)")
+    p.add_argument("--batch-size", type=int, default=16)
+    p.add_argument("--num-workers", type=int, default=0)
+    p.add_argument("--dtype", default="int16", choices=["int16", "float32"], help="v2 only")
+    p.add_argument("--overwrite", action="store_true")
+    a = p.parse_args(argv)
+    from canobsia import features
+    res = features.run(a.inputs, a.out_dir, mode=a.mode, backbone=a.backbone, weights=a.weights, device=a.device,
+                       stride=a.stride, batch_size=a.batch_size, num_workers=a.num_workers, dtype=a.dtype,
+                       overwrite=a.overwrite)
+    print(json.dumps(res, indent=1))
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    cmd = argv[0] if argv else "info"
+    if cmd == "info":
+        print(json.dumps(_versions()))
+        return 0
+    if cmd == "selftest":
+        from canobsia import selftest
+        res = selftest.run()
+        print(json.dumps(res))
+        return 0 if res["ok"] else 1
+    if cmd == "features":
+        return _features_cli(argv[1:])
+    if cmd == "call" and len(argv) == 5:
+        module, function, args_file, result_file = argv[1:]
+        with open(args_file, encoding="utf-8") as f:
+            kwargs = json.load(f)
+        try:
+            fun = getattr(importlib.import_module(f"canobsia.{module}"), function)
+            res = fun(**kwargs)
+            out = {"ok": True, "result": res, "origin": _origin()}
+        except BaseException as e:  # noqa: BLE001 - the error is sent back to R
+            if not isinstance(e, (ValueError, FileNotFoundError)):    # errors of use: the message is enough
+                traceback.print_exc()
+            out = {"ok": False, "error": f"{type(e).__name__}: {e}", "origin": _origin()}
+        with open(result_file, "w", encoding="utf-8") as f:
+            json.dump(out, f, default=str)
+        return 0 if out["ok"] else 1
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

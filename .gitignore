@@ -1,0 +1,16 @@
+.Rproj.user
+.Rhistory
+.RData
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# data and models are never versioned
+data/
+models/
+outputs/
+*.tif
+*.tiff
+*.pkl
+*.pth
+*.pt

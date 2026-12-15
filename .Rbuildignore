@@ -1,0 +1,11 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^LICENSE\.md$
+^legacy$
+^CITATION\.cff$
+^NEWS\.md$
+^\.github$
+^inst/python/tests$
+^inst/python/.*\.egg-info$
+^inst/python/.*__pycache__.*$
+^inst/python/\.pytest_cache$

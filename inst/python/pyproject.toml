@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "canobsia"
+dynamic = ["version"]
+description = "Deep learning analyses (feature maps, deciduousness, phenophases) of the RGB orthomosaics of the canobs drone observatories"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Pierre Ploton"}, {name = "Hadrien Tulet"}]
+# torch / torchvision are installed first, from the index that matches the GPU (see canobsIA::cia_setup()).
+dependencies = ["numpy", "rasterio>=1.3", "torch>=2.1", "torchvision", "timm>=1.0", "tqdm"]
+
+[project.optional-dependencies]
+legacy = ["torchgeo>=0.5,<0.8"]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/PPierre22/canobsIA"
+
+[tool.setuptools]
+packages = ["canobsia", "canobsia.features"]
+
+[tool.setuptools.dynamic]
+version = {attr = "canobsia.__version__"}
