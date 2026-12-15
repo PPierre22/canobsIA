@@ -37,6 +37,13 @@ def spec(name):
 
 def load(name, weights=None, device="cpu"):
     """Frozen model (eval mode, no gradients) on `device`, and its BackboneSpec."""
+    import os
+    import warnings
+    # the weights of DINOv2 are public: no Hugging Face account / token is needed, the notice about
+    # "unauthenticated requests" is only about rate limits. Downloaded once (~90 MB), then read from the cache.
+    os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+    warnings.filterwarnings("ignore", message=".*unauthenticated requests.*")
     import timm
     import torch
     s = spec(name)

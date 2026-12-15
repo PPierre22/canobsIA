@@ -22,6 +22,26 @@ INT16_SCALE = 1 / 500        # int16 values * scale = feature (range +-65.5, ste
 INT16_NODATA = -32768
 
 
+class Progress:
+    """Progress in steps of 10 % (at most 10 lines), with elapsed and remaining time."""
+
+    def __init__(self, step=10):
+        import time
+        self.t0, self.step, self.next, self._time = time.time(), step, step, time.time
+
+    def __call__(self, done, total):
+        pct = 100 * done / total
+        if pct + 1e-9 < self.next and done < total:
+            return
+        while self.next <= pct:
+            self.next += self.step
+        el = self._time() - self.t0
+        left = el / done * (total - done)
+        fmt = lambda s: f"{int(s // 60)} min {int(s % 60):02d} s" if s >= 60 else f"{int(s)} s"  # noqa: E731
+        print(f"[canobsia]   {pct:3.0f} %  ({fmt(el)}" + (f", about {fmt(left)} left)" if done < total else ")"),
+              flush=True)
+
+
 def _scaled(t, p):
     """Transform of a grid p times coarser, same origin."""
     return rasterio.Affine(t.a * p, t.b * p, t.c, t.d * p, t.e * p, t.f)
@@ -66,6 +86,7 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
     std = torch.tensor(spec.std, device=device).view(1, 3, 1, 1)
     n_prefix = getattr(model, "num_prefix_tokens", 1)
 
+    progress = Progress()
     with rasterio.open(mosaic) as src:
         if src.count < 3:
             raise ValueError(f"{mosaic}: {src.count} band(s), an RGB orthomosaic is expected")
@@ -132,7 +153,7 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
                             continue
                         acc[:, cy:cy + ny, cx:cx + nx] += np.moveaxis(f[:ny, :nx], -1, 0) * w[:ny, :nx]
                         wsum[cy:cy + ny, cx:cx + nx] += w[:ny, :nx]
-                print(f"[canobsia]   strip {iy + 1}/{len(ys)}", flush=True)
+                progress(iy + 1, len(ys))
             flush(Hc)
 
             if dtype == "int16":

@@ -72,5 +72,7 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
             if os.path.exists(out):
                 os.remove(out)
         r["seconds"] = round(time.time() - t0, 1)
+        if r["status"] == "done":
+            print(f"[canobsia]   done in {r['seconds']} s: {r['output']}", flush=True)
         results.append(r)
     return results
