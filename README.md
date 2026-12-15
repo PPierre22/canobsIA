@@ -91,22 +91,29 @@ by the model, resampled on the fly). For computers without internet, `cia_downlo
 computation: time extrapolated to the whole mosaic, periodic pattern at the stride, sensitivity to the position of
 the tiles, size of the data.
 
-## Training data: features of tree crowns over series of mosaics
+## Training data: features of fixed pixels of tree crowns over series of mosaics
+
+Separate steps, each one writing a file that can be checked before the next one. The commented script
+`inst/scripts/donnees_entrainement.R` (in French) chains them:
 
 ```r
-res <- cia_extract(c("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Bouamir/ORTHO_aligned"),
-                   crowns = "D:/canobs/crowns.gpkg", id_col = "tree_id", out_dir = "D:/canobsIA/training",
-                   backbones = c("dinov2_vits14", "dinov3_vits16"), resolution = 0.05)
-cia_extract_status("D:/canobsIA/training")
-d <- cia_read_crowns("D:/canobsIA/training/dinov2_vits14", min_dist_edge = 2)   # 2 m inner buffer
+mos <- cia_list_mosaics("//server/WORK/canobs/Bouamir/ORTHO_aligned", from = "2024-01-01")  # headers only
+cr  <- cia_crowns_table("crowns.gpkg")                                  # attributes + areas
+sel <- cia_stratify(cr, by = "tx_sp_lvl", n = 30)                       # strata: species, status...
+cia_sample_pixels("crowns.gpkg", "points.gpkg", id_col = "id", ids = sel$id, n_per_crown = 20)  # fixed pixels
+cia_extract(mos$path, "points.gpkg", "features", id_col = "point_id", keep_cols = "id",
+            backbones = c("dinov2_vits14", "dinov3_vits16"), resolution = 0.05, cache_dir = "D:/cache")
+d <- cia_read_crowns("features/dinov2_vits14")                          # then filtering, in the script
 ```
 
-One Parquet file per mosaic and backbone, one row per cell of the feature grid inside a crown (or containing a
-point): `crown_id, date, mosaic, row, col, x, y, dist_edge, f000...`. The feature maps are not written (the crowns
-are taken from the map while it is computed). The call can be run again after an interruption: what is done is
-skipped; the parameters of the run (`run.json`: backbone, fingerprint of the weights, tile, stride, resolution,
-precision, crowns file...) are checked at every restart, so that a run never mixes incomparable data. Without R,
-on a GPU cluster: `python -m canobsia extract ...` (see `inst/slurm/extract_array.sh`).
+The pixels are drawn once (grid of 1 m inside the crown eroded by 2 m, up to 20 per crown) and take, at every date,
+the features of the cell that contains them: every pixel has a time series. `cia_extract()` writes one Parquet file
+per mosaic and backbone (`point_id, id, date, row, col, x, y, dist_edge, R, G, B, valid_frac, f000...`) without
+writing the feature maps; each mosaic is copied once to `cache_dir` for all the backbones, then deleted. The call can
+be run again after an interruption: what is done is skipped; the parameters of the run (`run.json`: backbone,
+fingerprint of the weights, tile, stride, resolution, precision, points file...) are checked at every restart, so
+that a run never mixes incomparable data. Without R, on a GPU cluster: `python -m canobsia extract ...`
+(see `inst/slurm/extract_array.sh`).
 
 ## Development
 

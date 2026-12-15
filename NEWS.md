@@ -1,8 +1,13 @@
 # canobsIA 0.2.0
 
-* `cia_extract()`: features of the cells of tree crowns (or points) for series of orthomosaics and several
-  backbones, written to Parquet without writing the feature maps; restartable, log, status per mosaic, parameters
-  of the run frozen and checked at restart, `shard` for parallel jobs; `cia_extract_status()`, `cia_read_crowns()`.
+* Training data in separate steps (script `inst/scripts/donnees_entrainement.R`): `cia_list_mosaics()` (headers
+  only, mosaics left on the server), `cia_crowns_table()`, `cia_stratify()`, `cia_sample_pixels()` (fixed pixels,
+  the same at every date), `cia_extract()`, `cia_read_crowns()`.
+* `cia_extract()`: features of points (or of the cells of polygons) for series of orthomosaics and several
+  backbones, written to Parquet without writing the feature maps, with the colour of each cell (R, G, B,
+  valid_frac) for filtering; each mosaic read (and copied with `cache_dir`) once for all the backbones;
+  restartable, log, status per mosaic, parameters of the run frozen and checked at restart, `shard` for parallel
+  jobs; `cia_extract_status()`.
 * Backbones: DINOv2 S/B/L, DINOv2 with registers, DINOv2 Pl@ntNet (local weights), DINOv3 web S/S+/B/L and
   satellite L (`cia_backbones()`); arguments `backbone`, `tile_size`, `resolution` in `cia_features()`.
 * `cia_download_weights()` and `weights_dir` / `CANOBSIA_WEIGHTS_DIR`: computers without internet access.

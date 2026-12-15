@@ -51,6 +51,34 @@ def find(inputs, pattern=None):
     return out
 
 
+def describe(inputs, pattern=None, date_from=None, date_to=None):
+    """
+    The orthomosaics of `inputs` (files and/or folders) with what is needed to choose them and to check that they
+    can be compared: date, size, pixel size, CRS, origin, and the position of the origin in the pixel grid
+    (`grid_dx`, `grid_dy`, in pixels: identical for all the dates when the mosaics share one pixel grid).
+    Only the headers are read (fast on a network drive). date_from / date_to: "YYYY-MM-DD", inclusive.
+    """
+    import rasterio
+    out = []
+    for m in find(inputs, pattern=pattern):
+        if date_from and (m["date"] or "") < date_from:
+            continue
+        if date_to and (m["date"] or "9999") > date_to:
+            continue
+        r = dict(m)
+        try:
+            with rasterio.open(m["path"]) as s:
+                t = s.transform
+                r.update(width=s.width, height=s.height, bands=s.count, dtype=s.dtypes[0], res_m=abs(t.a),
+                         crs=str(s.crs), xmin=t.c, ymax=t.f, nodata=s.nodata,
+                         grid_dx=round((t.c / t.a) % 1, 3), grid_dy=round((t.f / abs(t.e)) % 1, 3),
+                         gb=round(os.path.getsize(m["path"]) / 1e9, 2))
+        except Exception as e:  # noqa: BLE001 - an unreadable file is listed with its error
+            r["error"] = f"{type(e).__name__}: {e}"
+        out.append(r)
+    return out
+
+
 def crop(mosaic, out_file=None, size=5000, x=None, y=None, overwrite=False):
     """
     Writes a square crop of `size` x `size` pixels of `mosaic`, to test the analyses on a small area.

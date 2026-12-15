@@ -2,7 +2,7 @@
 % Please edit documentation in R/extract.R
 \name{cia_extract}
 \alias{cia_extract}
-\title{Features of the cells of tree crowns over series of orthomosaics (training data)}
+\title{Features of fixed pixels of tree crowns over series of orthomosaics (training data)}
 \usage{
 cia_extract(
   mosaics,
@@ -10,7 +10,9 @@ cia_extract(
   out_dir,
   backbones = "dinov2_vits14",
   id_col = NULL,
+  keep_cols = NULL,
   layer = NULL,
+  cache_dir = NULL,
   weights = NULL,
   weights_dir = NULL,
   stride = NULL,
@@ -36,10 +38,17 @@ cia_extract(
 
 \item{backbones}{one or several backbones, see \code{\link[=cia_backbones]{cia_backbones()}}.}
 
-\item{id_col}{column of \code{crowns} identifying the crowns (unique values); default \code{crown_id} if present, else
-the row number.}
+\item{id_col}{column of \code{crowns} identifying the points or crowns (unique values), e.g. \code{"point_id"} for the
+points of \code{\link[=cia_sample_pixels]{cia_sample_pixels()}}; default \code{crown_id} if present, else the row number.}
+
+\item{keep_cols}{other columns of \code{crowns} copied to the output (e.g. \code{c("crown_id", "species")} for the points
+of \code{\link[=cia_sample_pixels]{cia_sample_pixels()}}).}
 
 \item{layer}{layer of the GeoPackage (default: the first one).}
+
+\item{cache_dir}{local folder where each mosaic is copied before being read, then deleted (mosaics on a network
+server such as WORK: one copy per mosaic for all the backbones, instead of reading through the network); NULL
+reads the mosaics where they are.}
 
 \item{weights}{NULL, a file (one backbone) or a named list \code{list(backbone = file)}.}
 
@@ -60,21 +69,23 @@ but the inner buffer can no longer be made smaller afterwards. Default 0: every 
 in \code{\link[=cia_read_crowns]{cia_read_crowns()}}).}
 }
 \value{
-A data.frame: backbone, mosaic, date, status ("done", "exists", "error"), seconds, n_crowns, n_cells,
-parquet_mb, output, error.
+A data.frame: backbone, mosaic, date, status ("done", "exists", "error"), seconds, n_crowns (number of
+distinct \code{id_col} written: points or crowns), n_cells (rows written), parquet_mb, output, error.
 }
 \description{
-For every orthomosaic of \code{mosaics} and every backbone of \code{backbones}, computes the feature map (as
-\code{\link[=cia_features]{cia_features()}}, mode v2) and writes, for the crowns of \code{crowns}, the features of every cell of the map whose
-centre lies inside a crown (or that contains a point) to a Parquet file: one row per cell and crown, with
-\verb{crown_id, date, mosaic, row, col, x, y, dist_edge, f000, f001, ...}. The feature maps themselves are not written
-(unless \code{keep_features = TRUE}): the disk only receives the Parquet files.
+For every orthomosaic of \code{mosaics}, computes the feature map of every backbone of \code{backbones} (as
+\code{\link[=cia_features]{cia_features()}}, mode v2) and writes the features of the cells that contain the points of \code{crowns} (usually the
+fixed pixels drawn by \code{\link[=cia_sample_pixels]{cia_sample_pixels()}}) to a Parquet file per mosaic and backbone: one row per point and
+date, with \verb{<id_col>, <keep_cols>, date, mosaic, row, col, x, y, dist_edge, R, G, B, valid_frac, f000, f001, ...}.
+The feature maps themselves are not written (unless \code{keep_features = TRUE}).
 }
 \details{
 \itemize{
-\item \code{dist_edge} is the distance (m) from the centre of the cell to the edge of the crown: every cell of the crown
-is kept, and the inner buffer of the article (2 m) is a filter \code{dist_edge >= 2} applied when the data are read,
-which can be changed without computing anything again.
+\item \verb{R, G, B}: mean colour of the pixels of the cell, \code{valid_frac}: part of its pixels with data. They are there
+to filter shadows, gaps and the edges of the mosaics afterwards.
+\item \code{crowns} can also be polygons: every cell whose centre lies inside is written, with \code{dist_edge} (distance to
+the edge of the polygon).
+\item Each mosaic is read once for all the backbones; with \code{cache_dir} it is first copied to a local disk.
 \item Restart: run the same call again after an interruption (crash, end of a SLURM job): the mosaics already done
 are skipped. The parameters of the run are saved in \verb{<out_dir>/<backbone>/run.json} and checked at every
 restart: a call with other parameters (stride, precision, weights, crowns, ...) is refused, so that a run never

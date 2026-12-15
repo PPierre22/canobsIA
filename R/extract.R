@@ -35,17 +35,19 @@ cia_download_weights <- function(backbones = "dinov2_vits14", out_dir) {
    }))
 }
 
-#' Features of the cells of tree crowns over series of orthomosaics (training data)
+#' Features of fixed pixels of tree crowns over series of orthomosaics (training data)
 #'
-#' For every orthomosaic of `mosaics` and every backbone of `backbones`, computes the feature map (as
-#' [cia_features()], mode v2) and writes, for the crowns of `crowns`, the features of every cell of the map whose
-#' centre lies inside a crown (or that contains a point) to a Parquet file: one row per cell and crown, with
-#' `crown_id, date, mosaic, row, col, x, y, dist_edge, f000, f001, ...`. The feature maps themselves are not written
-#' (unless `keep_features = TRUE`): the disk only receives the Parquet files.
+#' For every orthomosaic of `mosaics`, computes the feature map of every backbone of `backbones` (as
+#' [cia_features()], mode v2) and writes the features of the cells that contain the points of `crowns` (usually the
+#' fixed pixels drawn by [cia_sample_pixels()]) to a Parquet file per mosaic and backbone: one row per point and
+#' date, with `<id_col>, <keep_cols>, date, mosaic, row, col, x, y, dist_edge, R, G, B, valid_frac, f000, f001, ...`.
+#' The feature maps themselves are not written (unless `keep_features = TRUE`).
 #'
-#' * `dist_edge` is the distance (m) from the centre of the cell to the edge of the crown: every cell of the crown
-#'   is kept, and the inner buffer of the article (2 m) is a filter `dist_edge >= 2` applied when the data are read,
-#'   which can be changed without computing anything again.
+#' * `R, G, B`: mean colour of the pixels of the cell, `valid_frac`: part of its pixels with data. They are there
+#'   to filter shadows, gaps and the edges of the mosaics afterwards.
+#' * `crowns` can also be polygons: every cell whose centre lies inside is written, with `dist_edge` (distance to
+#'   the edge of the polygon).
+#' * Each mosaic is read once for all the backbones; with `cache_dir` it is first copied to a local disk.
 #' * Restart: run the same call again after an interruption (crash, end of a SLURM job): the mosaics already done
 #'   are skipped. The parameters of the run are saved in `<out_dir>/<backbone>/run.json` and checked at every
 #'   restart: a call with other parameters (stride, precision, weights, crowns, ...) is refused, so that a run never
@@ -59,9 +61,14 @@ cia_download_weights <- function(backbones = "dinov2_vits14", out_dir) {
 #' @param crowns GeoPackage (or shapefile) of crown polygons, or of points; any CRS (reprojected).
 #' @param out_dir output folder (one subfolder per backbone).
 #' @param backbones one or several backbones, see [cia_backbones()].
-#' @param id_col column of `crowns` identifying the crowns (unique values); default `crown_id` if present, else
-#'   the row number.
+#' @param id_col column of `crowns` identifying the points or crowns (unique values), e.g. `"point_id"` for the
+#'   points of [cia_sample_pixels()]; default `crown_id` if present, else the row number.
+#' @param keep_cols other columns of `crowns` copied to the output (e.g. `c("crown_id", "species")` for the points
+#'   of [cia_sample_pixels()]).
 #' @param layer layer of the GeoPackage (default: the first one).
+#' @param cache_dir local folder where each mosaic is copied before being read, then deleted (mosaics on a network
+#'   server such as WORK: one copy per mosaic for all the backbones, instead of reading through the network); NULL
+#'   reads the mosaics where they are.
 #' @param weights NULL, a file (one backbone) or a named list `list(backbone = file)`.
 #' @param weights_dir folder of weights saved by [cia_download_weights()].
 #' @param stride,tile_size,resolution,precision,dtype,batch_size,device see [cia_features()].
@@ -72,8 +79,8 @@ cia_download_weights <- function(backbones = "dinov2_vits14", out_dir) {
 #' @param pattern optional regular expression that the names of the mosaics must match.
 #' @param shard `"i/n"`: this call only takes the mosaics i, i + n, i + 2n, ... (first is 0), for parallel jobs.
 #' @param overwrite logical. Recomputes the mosaics already done.
-#' @return A data.frame: backbone, mosaic, date, status ("done", "exists", "error"), seconds, n_crowns, n_cells,
-#'   parquet_mb, output, error.
+#' @return A data.frame: backbone, mosaic, date, status ("done", "exists", "error"), seconds, n_crowns (number of
+#'   distinct `id_col` written: points or crowns), n_cells (rows written), parquet_mb, output, error.
 #' @examples
 #' \dontrun{
 #' res <- cia_extract(c("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Bouamir/ORTHO_aligned"),
@@ -82,7 +89,8 @@ cia_download_weights <- function(backbones = "dinov2_vits14", out_dir) {
 #' d <- cia_read_crowns("D:/canobsIA/training/dinov2_vits14", min_dist_edge = 2)
 #' }
 #' @export
-cia_extract <- function(mosaics, crowns, out_dir, backbones = "dinov2_vits14", id_col = NULL, layer = NULL,
+cia_extract <- function(mosaics, crowns, out_dir, backbones = "dinov2_vits14", id_col = NULL, keep_cols = NULL,
+                        layer = NULL, cache_dir = NULL,
                         weights = NULL, weights_dir = NULL, stride = NULL, tile_size = NULL, resolution = NULL,
                         precision = c("auto", "fp32", "fp16", "bf16"), dtype = c("int16", "float32"),
                         batch_size = 8, device = "auto", keep_features = FALSE, pattern = NULL, shard = NULL,
@@ -98,6 +106,7 @@ cia_extract <- function(mosaics, crowns, out_dir, backbones = "dinov2_vits14", i
    int <- function(x) if (is.null(x)) NULL else as.integer(x)
    res <- .cia_call("extract", "run", mosaics = I(mosaics), crowns = crowns, out_dir = out_dir,
                     backbones = I(backbones), id_col = id_col, layer = layer, weights = weights,
+                    keep_cols = if (is.null(keep_cols)) NULL else I(keep_cols), cache_dir = cache_dir,
                     weights_dir = weights_dir, stride = int(stride), tile_size = int(tile_size),
                     resolution = resolution, precision = precision, dtype = dtype, batch_size = int(batch_size),
                     device = device, keep_features = keep_features, pattern = pattern, shard = shard,

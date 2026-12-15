@@ -109,8 +109,9 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
 
     precision: "fp32", or "fp16" / "bf16" (autocast on GPU: faster on tensor cores, features slightly different).
     resolution: pixel size (m) at which the model sees the mosaic (resampled on the fly), None = native.
-    sinks: objects with start(grid) / rows(r0, feats float32 (D, n, Wc), valid bool (n, Wc)) / close(); e.g. the
-        extraction of the cells of tree crowns (canobsia.extract), which avoids writing the feature map.
+    sinks: objects with start(grid) / rows(r0, feats float32 (D, n, Wc), valid bool (n, Wc)) / close(), and
+        optionally rgb(r0, mean colour (3, n, Wc), fraction of valid pixels (n, Wc)); e.g. the extraction of the
+        cells of tree crowns (canobsia.extract), which avoids writing the feature map.
     stats: optional dict, filled with the times of reading, model and blending (seconds), tiles and peak GPU memory.
     """
     import time
@@ -170,6 +171,7 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
         n_clipped = 0
         for s_ in sinks:
             s_.start(grid)
+        rgb_sinks = [s_ for s_ in sinks if hasattr(s_, "rgb")]
 
         dst = rasterio.open(out_file, "w", **profile) if out_file else None
         try:
@@ -200,6 +202,20 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
                 flush(y0 // p)
                 t = time.perf_counter()
                 rgb, valid = _read_strip(src, y0, T, width_pad)
+                if rgb_sinks:              # colour of the cells first seen in this strip
+                    ca = y0 // p
+                    cb = min(Hc, ca + (sc if iy < len(ys) - 1 else g))
+                    if cb > ca:
+                        n_ = cb - ca
+                        v_ = valid[:n_ * p, :Wc * p].reshape(n_, p, Wc, p)
+                        cnt = v_.sum(axis=(1, 3)).astype(np.float32)
+                        sums = np.stack([np.where(v_, rgb[k, :n_ * p, :Wc * p].reshape(n_, p, Wc, p), 0)
+                                         .sum(axis=(1, 3), dtype=np.uint32) for k in range(3)]).astype(np.float32)
+                        with np.errstate(invalid="ignore", divide="ignore"):
+                            means = sums / cnt
+                        means = np.nan_to_num(means)
+                        for s_ in rgb_sinks:
+                            s_.rgb(ca, means, cnt / (p * p))
                 tiles = [(x0, rgb[:, :, x0:x0 + T], valid[:, x0:x0 + T]) for x0 in xs]
                 tiles = [t_ for t_ in tiles if t_[2].any()]
                 t_read += time.perf_counter() - t

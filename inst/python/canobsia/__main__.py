@@ -93,10 +93,13 @@ def _features_cli(argv):
 def _extract_cli(argv):
     p = argparse.ArgumentParser(prog="python -m canobsia extract",
                                 description="Features of the cells of tree crowns, for series of orthomosaics.")
-    p.add_argument("inputs", nargs="+", help="orthomosaics (.tif) or folders of orthomosaics")
-    p.add_argument("--crowns", required=True, help="GeoPackage / shapefile of crown polygons (or points)")
+    p.add_argument("inputs", nargs="+", help="orthomosaics (.tif), folders of orthomosaics, or @list.txt (one path "
+                                              "per line, e.g. the column path of cia_list_mosaics())")
+    p.add_argument("--crowns", required=True, help="GeoPackage of points (cia_sample_pixels) or of crown polygons")
     p.add_argument("--layer", default=None)
-    p.add_argument("--id-col", default=None, help="column identifying the crowns (default crown_id, else row number)")
+    p.add_argument("--id-col", default=None, help="column identifying the points / crowns, e.g. point_id")
+    p.add_argument("--keep-cols", nargs="*", default=None, help="other columns copied to the output, e.g. id")
+    p.add_argument("--cache-dir", default=None, help="local folder where each mosaic is copied before reading")
     p.add_argument("-o", "--out-dir", required=True)
     p.add_argument("--backbones", nargs="+", default=["dinov2_vits14"])
     p.add_argument("--weights", nargs="*", default=None, metavar="BACKBONE=FILE",
@@ -117,8 +120,16 @@ def _extract_cli(argv):
     p.add_argument("--overwrite", action="store_true")
     a = p.parse_args(argv)
     w = dict(x.split("=", 1) for x in a.weights) if a.weights else None
+    inputs = []
+    for x in a.inputs:
+        if x.startswith("@"):
+            with open(x[1:], encoding="utf-8") as f:
+                inputs += [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
+        else:
+            inputs.append(x)
     from canobsia import extract
-    res = extract.run(a.inputs, a.crowns, a.out_dir, backbones=a.backbones, layer=a.layer, id_col=a.id_col,
+    res = extract.run(inputs, a.crowns, a.out_dir, backbones=a.backbones, layer=a.layer, id_col=a.id_col,
+                      keep_cols=a.keep_cols, cache_dir=a.cache_dir,
                       weights=w, weights_dir=a.weights_dir, device=a.device, stride=a.stride, tile_size=a.tile_size,
                       resolution=a.resolution, precision=a.precision, dtype=a.dtype, batch_size=a.batch_size,
                       keep_features=a.keep_features, pattern=a.pattern, shard=a.shard, overwrite=a.overwrite,

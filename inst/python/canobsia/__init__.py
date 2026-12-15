@@ -17,7 +17,7 @@ import importlib
 
 __version__ = "0.2.0"  # same version as the R package canobsIA
 
-_SUBMODULES = ("mosaics", "features", "tiling", "backbones", "device", "selftest", "bench", "provenance", "extract",
+_SUBMODULES = ("mosaics", "features", "tiling", "backbones", "device", "selftest", "bench", "provenance", "extract", "sample",
                "openmp")
 
 

@@ -24,9 +24,10 @@ I=${SLURM_ARRAY_TASK_ID:-0}
 export CANOBSIA_WEIGHTS_DIR=/path/weights
 export HF_HUB_OFFLINE=1
 
-python -m canobsia extract \
-  /path/Mbalmayo/ORTHO_aligned /path/Bouamir/ORTHO_aligned \
-  --crowns /path/crowns.gpkg --id-col tree_id \
+# mosaiques.txt: one mosaic per line (e.g. the column path of cia_list_mosaics()); points.gpkg: cia_sample_pixels()
+python -m canobsia extract @/path/mosaiques.txt \
+  --crowns /path/points.gpkg --id-col point_id --keep-cols id \
+  --cache-dir "${TMPDIR:-/tmp}/canobsia_cache_$I" \
   -o /path/training \
   --backbones dinov2_vits14 dinov3_vits16 \
   --resolution 0.05 --precision fp16 \

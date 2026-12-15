@@ -24,3 +24,30 @@ cia_crop_mosaic <- function(mosaic, out_file = NULL, size = 5000, x = NULL, y = 
    .cia_call("mosaics", "crop", mosaic = mosaic, out_file = out_file, size = as.integer(size), x = x, y = y,
              overwrite = overwrite)
 }
+
+#' List the orthomosaics of one or several folders
+#'
+#' Reads only the headers of the files (fast, also on a network server such as WORK): nothing is copied. Use the
+#' result to choose the mosaics to process (dates, sites), then give the column `path` (or a subset of it) to
+#' [cia_extract()].
+#'
+#' @param paths folders and/or files (.tif). Files whose name contains "mask" are ignored.
+#' @param pattern optional regular expression that the names must match (e.g. `"ORTHO_aligned"`).
+#' @param from,to optional first / last date (Date or "YYYY-MM-DD"), inclusive.
+#' @return A data.frame, one row per mosaic sorted by date: path, name, date, width, height, bands, res_m, crs,
+#'   xmin, ymax, nodata, gb (size in GB), grid_dx, grid_dy (position of the origin in the pixel grid: identical for
+#'   all the dates of a site when its mosaics share one pixel grid), error.
+#' @examples
+#' \dontrun{
+#' m <- cia_list_mosaics("//server/WORK/canobs/Bouamir/ORTHO_aligned", from = "2024-01-01")
+#' table(format(m$date, "%Y"))
+#' }
+#' @export
+cia_list_mosaics <- function(paths, pattern = NULL, from = NULL, to = NULL) {
+   paths <- normalizePath(paths, winslash = "/", mustWork = TRUE)
+   d <- function(x) if (is.null(x)) NULL else as.character(as.Date(x))
+   res <- .cia_call("mosaics", "describe", inputs = I(paths), pattern = pattern, date_from = d(from), date_to = d(to),
+                    .echo = FALSE)
+   .rows_df(res, c("path", "name", "date", "width", "height", "bands", "res_m", "crs", "xmin", "ymax", "nodata",
+                   "gb", "grid_dx", "grid_dy", "error"))
+}

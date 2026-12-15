@@ -74,16 +74,19 @@ def test_extract_values_and_layout(setup, dtype):
     df = extract.read(str(out / "fake" / "crowns"))
     assert set(df["date"]) == {"2025-01-01", "2025-02-01"}
     one = df[df["date"] == "2025-01-01"]
-    assert sorted(one.groupby("crown_id").size().to_dict().items()) == [(10, 100), (20, 32), (40, 1)]
+    assert sorted(one.groupby("tree").size().to_dict().items()) == [(10, 100), (20, 32), (40, 1)]
     # features = colour of the cell
     exp = cells[:, one["row"].to_numpy(), one["col"].to_numpy()].T / 255.0
     got = one[["f000", "f001", "f002"]].to_numpy()
     assert np.allclose(got, exp, atol=2e-3 if dtype == "int16" else 1e-5)
     # cell centres and distance to the edge of the crown
-    a = one[one["crown_id"] == 10]
+    a = one[one["tree"] == 10]
     assert np.allclose(a["x"], X0 + (a["col"] + 0.5) * 0.7) and np.allclose(a["y"], Y0 - (a["row"] + 0.5) * 0.7)
     assert np.isclose(a["dist_edge"].min(), 0.35, atol=1e-3) and np.isclose(a["dist_edge"].max(), 3.15, atol=1e-3)
-    p = one[one["crown_id"] == 40]
+    # colour of the cells (R, G, B): the colour of the mosaic, all pixels valid
+    assert np.array_equal(one[["R", "G", "B"]].to_numpy(), cells[:, one["row"], one["col"]].T)
+    assert (one["valid_frac"] == 1).all()
+    p = one[one["tree"] == 40]
     assert (p["row"].item(), p["col"].item()) == (30, 40) and np.isnan(p["dist_edge"].item())
     st = json.load(open(out / "fake" / "status" / "20250101_Site_ORTHO.json"))
     assert st["status"] == "done" and st["n_crowns"] == 3 and st["n_cells"] == 133
@@ -177,4 +180,34 @@ def test_min_dist_edge_at_extraction(setup):
     extract.run([str(d)], gp, str(out), backbones=["fake"], id_col="tree", device="cpu", min_dist_edge=2.0,
                 pattern="20250101")
     df = extract.read(str(out / "fake" / "crowns"))
-    assert df.groupby("crown_id").size().to_dict() == {10: 16, 40: 1}
+    assert df.groupby("tree").size().to_dict() == {10: 16, 40: 1}
+
+
+def test_fixed_pixels_then_extraction_with_cache(setup, tmp_path):
+    """sample.pixels -> points with their crown; extract.run on the points: same points at every date."""
+    from canobsia import sample
+    d, gp, cells, out = setup
+    g = gpd.read_file(gp).to_crs("EPSG:32632")
+    poly = str(tmp_path / "crowns_utm.gpkg")
+    g.to_file(poly)
+    pts = str(tmp_path / "points.gpkg")
+    r = sample.pixels(poly, pts, "tree", ids=[10, 20], spacing=1.0, min_dist_edge=1.0, n_per_crown=6,
+                      min_points=8, seed=3)
+    assert r["crowns_kept"] == 1 and r["crowns_too_small"] == 1       # 20: too thin for 8 points
+    p = gpd.read_file(pts)
+    assert len(p) == 6 and set(p["tree"]) == {10} and (p["dist_edge"] >= 1.0).all()
+    again = str(tmp_path / "points2.gpkg")
+    sample.pixels(poly, again, "tree", ids=[10], spacing=1.0, min_dist_edge=1.0, n_per_crown=6, min_points=8, seed=3)
+    assert gpd.read_file(again).geometry.equals(p.geometry)          # same draw when the selection changes
+    cache = tmp_path / "cache"
+    res = extract.run([str(d)], pts, str(out), backbones=["fake", "fake2"], id_col="point_id", keep_cols=["tree"],
+                      device="cpu", cache_dir=str(cache))
+    assert [x["status"] for x in res] == ["done"] * 4 and not list(cache.iterdir())
+    df = extract.read(str(out / "fake" / "crowns"))
+    assert len(df) == 12 and df.groupby("point_id").size().eq(2).all()
+    a = df[df["date"] == "2025-01-01"].set_index("point_id").sort_index()
+    b = df[df["date"] == "2025-02-01"].set_index("point_id").sort_index()
+    assert (a[["row", "col"]].to_numpy() == b[["row", "col"]].to_numpy()).all()
+    assert np.allclose(a["dist_edge"], p.set_index("point_id").sort_index()["dist_edge"], atol=1e-4)
+    exp = cells[:, a["row"], a["col"]].T / 255.0
+    assert np.allclose(a[["f000", "f001", "f002"]].to_numpy(), exp, atol=2e-3)
