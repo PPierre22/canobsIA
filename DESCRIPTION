@@ -3,7 +3,7 @@ Title: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observator
 Version: 0.1.0
 Date: 2026-12-15
 Authors@R: c(
-    person("Pierre", "Ploton", role = c("aut", "cre")),
+    person("Pierre", "Ploton", email = "p.ploton@gmail.com", role = c("aut", "cre")),
     person("Hadrien", "Tulet", role = "aut",
            comment = "Author of DL_pheno, from which the deep learning code comes"),
     person("Hugo", "Leblanc", role = "ctb",
