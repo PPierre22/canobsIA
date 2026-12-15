@@ -10,10 +10,15 @@ from torchgeo.transforms import AugmentationSequential
 import torchvision.transforms as T
 from sklearn.decomposition import PCA
 from tqdm import tqdm
+import argparse
+import yaml
 import rasterio
 import warnings
 warnings.filterwarnings("ignore")
 
+parser = argparse.ArgumentParser()
+parser.add_argument('--config', type=str, default = "config.yaml")
+args = parser.parse_args()
 
 def get_patch_bboxes(image_bbox: BoundingBox, image_size=518, patch_size=16):
     min_x, max_x, min_y, max_y, mint, maxt = image_bbox
@@ -146,27 +151,27 @@ def inf_features(
     return blank_data, count_canvas, tf
 
 
-def main():
-    model = timm.create_model('vit_small_patch14_dinov2', pretrained=True)
+def main(cfg):
+    model = timm.create_model(cfg["model_name"], pretrained=True)
     model.cuda()
     print(model)
 
 
-    img_dir = "D:/Phenologie/DL_Phenophases/data/Mbalmayo/img/2026"
-    out_dir = "F:/dino_features/Mbalmayo/Mbal_130gauss"     #"F:/dino_features/Mbalmayo/Mbal_130gauss"
+    img_dir = cfg["img_dir"]   
+    out_dir = cfg["out_dir"]
     os.makedirs(out_dir, exist_ok=True)
     extensions = ('.tif', '.tiff', '.TIF', '.TIFF')
-    img_files = sorted([file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file])[1:]  #[82:95]               # 01->07 2026
+    img_files = sorted([file for file in os.listdir(img_dir) if file.endswith(extensions) and "mask" not in file]) #[82:95]               # 01->07 2026
     print(img_files)
 
-    targSize = 518
-    mean = [0.485*255, 0.456*255, 0.406*255]
-    std = [0.229*255, 0.224*255, 0.225*255]
+    targSize = model.patch_embed.img_size[0]
+    embed_dim = model.embed_dim
+    patch_size = model.patch_embed.patch_size[0]
+    N_patches = int(targSize // patch_size)
+    mean = [0.485*255, 0.456*255, 0.406*255]        #cfg["data_mean"]
+    std = [0.229*255, 0.224*255, 0.225*255]         #cfg["data_std"]
 
     transforms = AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std), data_keys=["image"])
-
-    model = timm.create_model('vit_small_patch14_dinov2', pretrained=True)
-    model.cuda()
 
 
     for f in img_files:
@@ -180,33 +185,31 @@ def main():
         #     filename_glob = f
 
         # dataset = CustomDataset(img_dir, transforms=transforms)
-        dataset = RasterDataset(os.path.join(img_dir, f))
+        dataset = RasterDataset(os.path.join(img_dir, f), transforms=transforms)
 
         bb = dataset.index.bounds
         ROI = BoundingBox(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])
-        # print(bb)
         # ROI = BoundingBox(bb[0]+900, bb[1]-900, bb[2]+900, bb[3]-900, bb[4], bb[5])
 
-        batch_size = 16
-        size = 518
-        stride = 130
+        batch_size = cfg["batch_size"]
+        stride = cfg["stride"]         #130
         roi = ROI
 
         if stride is None:
-            stride=size
+            stride=targSize
         if roi:
-            sampler = GridGeoSampler(dataset, size = size, stride=stride, roi = roi)
+            sampler = GridGeoSampler(dataset, size = targSize, stride=stride, roi = roi)
         else:
-            sampler = GridGeoSampler(dataset, size = size, stride=stride)
+            sampler = GridGeoSampler(dataset, size = targSize, stride=stride)
     
-        blank_data = np.full((384, int(img_meta['height']/14), int(56+img_meta['width']/14)), 0, dtype=np.float16)   
+        blank_data = np.full((embed_dim, int(img_meta['height']/patch_size), int(1+img_meta['width']/patch_size)), 0, dtype=np.float16)   
         print("blank data shape : ", blank_data.shape)
-        count_canvas = np.zeros((int(img_meta['height']/14), int(56+img_meta['width']/14)), dtype=np.uint8)
+        count_canvas = np.zeros((int(img_meta['height']/patch_size), int(1+img_meta['width']/patch_size)), dtype=np.uint8)
         
         tf = img_meta['transform']
-        tf = rasterio.Affine(tf[0]*14, tf[1], tf[2], tf[3], tf[4]*14, tf[5])
+        tf = rasterio.Affine(tf[0]*patch_size, tf[1], tf[2], tf[3], tf[4]*patch_size, tf[5])            #tf[0] * 14
     
-        gaussian_window = make_gaussian_window(grid_size = 37, sigma_frac = 0.5)
+        gaussian_window = make_gaussian_window(grid_size = N_patches, sigma_frac = 0.5)         #grid_size = 37
         gaussian_window = gaussian_window.flatten()
         print(gaussian_window.shape)
     
@@ -217,7 +220,7 @@ def main():
                 collate_fn=stack_samples, 
                 shuffle=False, 
                 batch_size = batch_size,
-                num_workers = 4,
+                num_workers = cfg["num_workers"],
                 pin_memory = True,
                 # persistent_workers=True,
                 )
@@ -237,19 +240,23 @@ def main():
             
             if do_forward:
                 #bboxes.extend(bboxes_list)    
-                with torch.no_grad():
+                with torch.inference_mode():
                     features = model.forward_features(images)[:, 1:, :]
                     features = features.detach().cpu().numpy().astype('float16')
                     for feat, box in zip(features, batch_bboxes):
-                        patch_bboxes = get_patch_bboxes(box, image_size=518, patch_size=14)
-                        feat = np.array(feat, dtype=np.float16)
-                        for patch_feat, patch_bb, w in zip(feat, patch_bboxes, gaussian_window):
-                            window = rasterio.windows.from_bounds(
-                                        patch_bb.minx, patch_bb.miny, patch_bb.maxx, patch_bb.maxy,
-                                        transform=tf
-                                    )
-                            blank_data[:, int(window.row_off), int(window.col_off)] += patch_feat*w
-                            count_canvas[int(window.row_off), int(window.col_off)] += w
+                        try:
+                            patch_bboxes = get_patch_bboxes(box, image_size=targSize, patch_size=patch_size)            #518, 14
+                            feat = np.array(feat, dtype=np.float16)
+                            for patch_feat, patch_bb, w in zip(feat, patch_bboxes, gaussian_window):
+                                window = rasterio.windows.from_bounds(
+                                            patch_bb.minx, patch_bb.miny, patch_bb.maxx, patch_bb.maxy,
+                                            transform=tf
+                                        )
+                                blank_data[:, int(window.row_off), int(window.col_off)] += patch_feat*w
+                                count_canvas[int(window.row_off), int(window.col_off)] += w
+                        except Exception as e:
+                            print(f"Error processing box {box}: {e}")
+                            continue
 
                     del feat
                     del batch_bboxes
@@ -257,21 +264,26 @@ def main():
         # blank_data, count_canvas, tf = inf_features(dataset, model, img_meta, batch_size = 4, size = 518, stride = 130, pca=None, roi = ROI)
         print(blank_data.shape)
 
-        mask = np.where(count_canvas == 0, 1, count_canvas)
-        chunk = 16  
-        for i in range(0, blank_data.shape[1], chunk):
-            sl = slice(i, i + chunk)
-            blank_data[:, sl] = blank_data[:, sl] / mask[sl]
-        # blank_data = (blank_data / mask).astype(dtype=np.float16)
-        M, m = np.max(blank_data), np.min(blank_data)
+        if cfg["use_chunks"]:
+            # WORKING IN CHUNKS TO AVOID RAM ISSUES
+            mask = np.where(count_canvas == 0, 1, count_canvas)
+            chunk = cfg["N_chunks"]
+            for i in range(0, blank_data.shape[1], chunk):
+                sl = slice(i, i + chunk)
+                blank_data[:, sl] = blank_data[:, sl] / mask[sl]
+            
+            M, m = np.max(blank_data), np.min(blank_data)
 
-        for i in range(0, blank_data.shape[1], chunk):
-            sl = slice(i, i + chunk)
-            blank_data[:, sl] = 255* (blank_data[:, sl] - m) / (M - m)
-        # blank_data = 255 * (blank_data - m) / (M - m)
+            for i in range(0, blank_data.shape[1], chunk):
+                sl = slice(i, i + chunk)
+                blank_data[:, sl] = 255* (blank_data[:, sl] - m) / (M - m)
+        else:
+            blank_data = (blank_data / mask).astype(dtype=np.float16)
+            blank_data = 255 * (blank_data - m) / (M - m)
+
         blank_data = blank_data.astype(np.uint8)
 
-        img_meta["count"] = 384
+        img_meta["count"] = embed_dim
         img_meta["height"] = blank_data.shape[1]
         img_meta["width"] = blank_data.shape[2]
         img_meta["transform"] = tf
@@ -283,4 +295,6 @@ def main():
             dst.write(blank_data)
 
 if __name__ == '__main__':
-    main()
+    with open(args.config, 'r') as file:
+        cfg = yaml.safe_load(file)
+    main(cfg)
