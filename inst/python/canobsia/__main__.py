@@ -7,6 +7,7 @@ Command line of canobsia, used by the R package canobsIA (Python always runs in 
                                                   feature maps of orthomosaics (files or folders)
     python -m canobsia crop MOSAIC [-o OUT] [--size 5000] [--x X --y Y]
                                                   square crop of a mosaic, to test on a small area
+    python -m canobsia openmp                     which library loads which OpenMP runtime (diagnosis of OMP Error #15)
     python -m canobsia bench MOSAIC -o OUT_DIR [--size 5000]
                                                   test bench: speed + checks of the legacy mode, written report
     python -m canobsia call MODULE FUNCTION ARGS.json RESULT.json
@@ -133,6 +134,11 @@ def main(argv=None):
         return 0 if res["ok"] else 1
     if cmd == "features":
         return _features_cli(argv[1:])
+    if cmd == "openmp":
+        from canobsia import openmp
+        res = openmp.report()
+        print(json.dumps(res))
+        return 0
     if cmd == "bench":
         p = argparse.ArgumentParser(prog="python -m canobsia bench")
         p.add_argument("mosaic")

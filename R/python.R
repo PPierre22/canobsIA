@@ -51,6 +51,9 @@ cia_config <- function() {
    }
    v["GDAL_DRIVER_PATH"] <- ""
    # certificate bundle given to cia_setup() (network that inspects HTTPS): used by the downloads of the weights
+   # two OpenMP runtimes (torch of pip: libiomp5md; conda-forge: libomp) in the same process: allowed only on request,
+   # after checking with cia_selftest() that the results stay exact (see ?cia_openmp_report)
+   if (isTRUE(getOption("canobsIA.openmp_duplicate"))) v["KMP_DUPLICATE_LIB_OK"] <- "TRUE"
    b <- cia_config()$ca_bundle
    if (!is.null(b) && file.exists(b)) v[c("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")] <- b
    v
@@ -103,6 +106,7 @@ cia_config <- function() {
    else writeLines("{}", fa)
    res <- .cia_python(c("-m", "canobsia", "call", module, fun, fa, fr), echo = .echo, log = getOption("canobsIA.log"))
    if (!file.exists(fr)) {
+      .stop_openmp(res)
       stop("Python stopped before the end of canobsia.", module, ".", fun, "() (exit status ", res$status,
            "). See the messages above.", call. = FALSE)
    }
@@ -114,6 +118,42 @@ cia_config <- function() {
       stop("canobsia.", module, ".", fun, "(): ", out$error, hint, call. = FALSE)
    }
    out$result
+}
+
+# Python stopped by the Intel OpenMP runtime (OMP: Error #15): explanation and what to do
+.stop_openmp <- function(res) {
+   if (grepl("OMP: Error #15", paste(res$stdout, res$stderr), fixed = TRUE))
+      stop("Python was stopped by a conflict of OpenMP runtimes (OMP: Error #15): torch (installed by pip) brings ",
+           "libiomp5md.dll and a package of conda-forge brings libomp.dll, and both were started in the same process.\n",
+           "  - see which library brings which runtime: canobsIA::cia_openmp_report()\n",
+           "  - to allow both (results checked by the self-test): options(canobsIA.openmp_duplicate = TRUE), then ",
+           "canobsIA::cia_selftest() before running the computation again.", call. = FALSE)
+   invisible(NULL)
+}
+
+#' Diagnosis of the OpenMP runtimes (OMP: Error #15)
+#'
+#' Imports the libraries of the environment one by one (numpy, Pillow, rasterio, torch, timm, scikit-learn,
+#' geopandas, torchgeo), runs a small computation with each, and lists the OpenMP runtimes that each one loads. On
+#' Windows, torch from pip brings the Intel runtime (libiomp5md.dll); if a conda-forge package brings the LLVM one
+#' (libomp.dll) and both start in the same process, Python stops with "OMP: Error #15". The diagnosis allows both
+#' runtimes so that it can go to the end.
+#'
+#' When the conflict is confirmed, `options(canobsIA.openmp_duplicate = TRUE)` allows both runtimes in the
+#' computations of canobsIA (variable KMP_DUPLICATE_LIB_OK of the Intel runtime). This is not the default: Intel
+#' does not guarantee it. [cia_selftest()] then checks that a feature map of a known image is still exact.
+#'
+#' @return A list: `steps` (new runtimes at each step), `runtimes`, `conflict` (TRUE if libiomp5md and libomp are
+#'   both loaded).
+#' @export
+cia_openmp_report <- function() {
+   old <- options(canobsIA.openmp_duplicate = TRUE); on.exit(options(old), add = TRUE)
+   r <- .cia_python(c("-m", "canobsia", "openmp"), echo = TRUE)
+   res <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(trimws(r$stdout), "\n")[[1]], 1)), error = function(e) NULL)
+   if (is.null(res)) stop("The diagnosis stopped before the end (see the messages above).", call. = FALSE)
+   if (isTRUE(res$conflict)) message("[!!] conflict: Intel (libiomp5md) and LLVM (libomp) OpenMP runtimes both loaded")
+   else message("[OK] no conflict of OpenMP runtimes")
+   invisible(res)
 }
 
 #' Versions of the Python environment of canobsIA
@@ -137,10 +177,12 @@ cia_info <- function() {
 #' @export
 cia_selftest <- function() {
    r <- .cia_python(c("-m", "canobsia", "selftest"), echo = FALSE)
+   if (r$status != 0) .stop_openmp(r)
    res <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(trimws(r$stdout), "\n")[[1]], 1)), error = function(e) NULL)
    if (is.null(res) || !isTRUE(res$ok))
       stop("Self-test of canobsia failed: ", if (!is.null(res$error)) res$error else paste0("\n", r$stdout, r$stderr),
            call. = FALSE)
-   message("[OK] canobsia self-test passed on ", res$device, " (", res$seconds, " s)")
+   message("[OK] canobsia self-test passed on ", res$device, " (", res$seconds, " s; exact values checked",
+           if (isTRUE(res$openmp_conflict)) ", two OpenMP runtimes allowed" else "", ")")
    invisible(TRUE)
 }

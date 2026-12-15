@@ -278,6 +278,9 @@ def run(mosaic, out_dir, size=5000, device="auto", weights=None, batch_sizes=(8,
         except ImportError as e:
             checks["legacy"] = {"error": str(e)}
     R["checks"] = checks
+    from canobsia import openmp
+    R["openmp"] = {"runtimes": openmp.loaded(), "conflict": openmp.conflict(),
+                   "KMP_DUPLICATE_LIB_OK": os.environ.get("KMP_DUPLICATE_LIB_OK", "")}
     R["seconds"] = round(time.time() - t_all, 1)
     with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as f:
         json.dump(R, f, indent=1, default=str)
@@ -294,7 +297,9 @@ def _report(R):
          f"Matériel : {R.get('gpu', {}).get('name', R['device'])}"
          + (f" ({R['gpu']['memory_gb']} Go)" if "gpu" in R else "") + f", torch {R['versions'].get('torch')}.  ",
          f"Zones testées : 2 découpes de {R['size']} px qui se chevauchent (décalage de {R['crops']['shift_px']} px "
-         "vers l'est).  ", f"Durée du banc : {R['seconds'] / 60:.0f} min.", "",
+         "vers l'est).  ", f"Durée du banc : {R['seconds'] / 60:.0f} min.  ",
+         "Runtimes OpenMP chargés : " + ", ".join(os.path.basename(p) for p in R["openmp"]["runtimes"])
+         + (" (deux runtimes autorisés : KMP_DUPLICATE_LIB_OK)" if R["openmp"]["KMP_DUPLICATE_LIB_OK"] else ""), "",
          "## 1. Vitesse", "",
          "| Précision | Lot | Total (s) | Modèle (s) | Lecture (s) | Assemblage (s) | Mémoire GPU (Go) | Écart à fp32 (max / corr.) |",
          "|---|---|---|---|---|---|---|---|"]
