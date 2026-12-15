@@ -75,11 +75,16 @@ str(pts)                                    # couronnes retenues, trop petites, 
 # =====================================================================================================================
 # Chaque mosaïque est copiée dans `cache`, traitée par tous les backbones, puis effacée. Aucune carte de features n'est
 # écrite. Relancer la même commande après une interruption : ce qui est fait est sauté.
-# Avant : cia_compare() pour fixer stride et backbones ; essai sur 2 mosaïques (mos$path[1:2]) et contrôle à l'étape 5.
+# Choix issu de cia_compare() sur Bouamir (15/12/2026) : DINOv2-S (référence de l'article), DINOv2-S à registres et
+# DINOv3-S, au pas par défaut. DINOv3-L satellite (2,3 h / mosaïque) et PlantNet : sur un sous-ensemble de dates
+# d'abord (autre out_dir), étendus seulement s'ils prédisent mieux. Essai sur 2 mosaïques (mos$path[1:2]) avant tout.
 res <- cia_extract(mos$path, file.path(sortie, "points.gpkg"), out_dir = file.path(sortie, "features"),
                    id_col = "point_id", keep_cols = c("id", "tx_sp_lvl"),
-                   backbones = c("dinov2_vits14", "dinov3_vits16"),
-                   resolution = 0.05, precision = "fp16", cache_dir = cache)
+                   backbones = c("dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vits16"),
+                   stride = NULL,            # défaut de chaque modèle : 126 px (DINOv2), 128 px (DINOv3)
+                   resolution = 0.05, precision = "fp16",
+                   dtype = "float32",        # valeurs DINOv3 petites (±1) : float32 plutôt que int16, volume faible
+                   cache_dir = cache)
 cia_extract_status(file.path(sortie, "features"))    # état : fait / erreur, durées, tailles (aussi pendant le calcul)
 
 
