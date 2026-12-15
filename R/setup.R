@@ -8,8 +8,12 @@
 #  - every step prints [OK], [--] or [!!]; the whole output goes to a log file.
 
 # conda-forge part of the environment (same list as inst/python/environment.yml)
+# pillow: from conda-forge, otherwise pip installs a wheel of Pillow (dependency of torchvision) whose DLLs conflict
+# with those of conda on Windows ("DLL load failed while importing _imaging")
 .cia_conda_pkgs <- c("python=3.12", "numpy", "rasterio>=1.3", "geopandas", "scikit-learn", "tqdm", "pyyaml", "pip",
-                     "truststore")
+                     "truststore", "pillow")
+# packages that must come from conda-forge, never from pip (compiled against the libraries of the environment)
+.cia_conda_only <- c("pillow", "numpy", "rasterio", "shapely", "pyproj", "fiona", "pyogrio")
 # pip part, installed after torch
 .cia_pip_pkgs <- c("timm>=1.0")
 .cia_pip_legacy <- c("torchgeo>=0.5,<0.8")
@@ -186,34 +190,63 @@ cia_setup <- function(envname = "canobsia", conda = "auto", gpu = c("auto", "cud
       if (dir.exists(envdir)) unlink(envdir, recursive = TRUE)
       envdir <- NULL
    }
-   if (is.null(envdir)) {
+   # runs conda `verb` (create / install) on the environment: conda-forge, then its mirror, with each certificate mode
+   conda_pkgs <- function(verb, pkgs = .cia_conda_pkgs, extra = NULL) {
       chans <- c("conda-forge", if (isTRUE(mirror)) "https://repo.prefix.dev/conda-forge")
       r <- list(status = 1L, stdout = "", stderr = ""); ssl_error <- FALSE
       for (ch in chans) {
          for (m in ssl_modes) {
             .say("info", "try: ", if (ch == "conda-forge") "conda-forge (conda.anaconda.org)" else paste("mirror", ch),
                  if (length(m)) paste0(" [certificates: ", m[[1]], "]"), " (a few minutes)")
-            r <- .run(conda, c("create", "-y", "-n", envname, "--override-channels", "-c", ch, .cia_conda_pkgs),
+            r <- .run(conda, c(verb, "-y", "-n", envname, extra, "--override-channels", "-c", ch, pkgs),
                       env = c(cenv, m))
             if (r$status == 0) break
             txt <- paste(r$stdout, r$stderr)
             ssl_error <- ssl_error || grepl("SSL|certificate", txt, ignore.case = TRUE)
             for (l in .error_lines(txt)) .say("info", "  ", l)
-            .run(conda, c("env", "remove", "-y", "-n", envname), env = cenv)
+            if (verb == "create") .run(conda, c("env", "remove", "-y", "-n", envname), env = cenv)
             if (!grepl("SSL|certificate|truststore|ssl_verify", txt, ignore.case = TRUE)) break
          }
          if (r$status == 0) break
       }
-      envdir <- .conda_env_dir(conda, envname)
-      if (r$status != 0 || is.null(envdir)) {
-         .say("ko", "conda could not create the environment.")
+      if (r$status != 0) {
+         .say("ko", "conda could not ", if (verb == "create") "create" else "update", " the environment.")
          if (ssl_error) .ssl_help()
          else .say("info", "Frequent causes: no internet / proxy, antivirus, disk full. See the log.")
-         fail("Creation of the Python environment failed",
+         fail(if (verb == "create") "Creation" else "Update", " of the Python environment failed",
               if (ssl_error) " (SSL certificate error: see the options above)" else "", ".")
       }
+      invisible(r)
+   }
+   if (is.null(envdir)) {
+      conda_pkgs("create")
+      envdir <- .conda_env_dir(conda, envname)
+      if (is.null(envdir)) fail("conda reported no error, but the environment ", envname, " is not there.")
       .say("ok", "environment created: ", envdir)
-   } else .say("ok", "environment already there (reinstall = TRUE recreates it)")
+   } else {
+      .say("ok", "environment already there: ", envdir, " (reinstall = TRUE recreates it)")
+      # an environment made by an earlier cia_setup(): packages that pip installed over those of conda-forge (a
+      # Pillow wheel next to the DLLs of conda: "DLL load failed while importing _imaging") are given back to conda
+      py0 <- .env_python_of(envdir); bad <- character(0)
+      if (!is.null(py0)) {
+         chk <- paste0("import importlib.metadata as m\n",
+                       "for p in ", paste0("('", paste(.cia_conda_only, collapse = "','"), "',)"), ":\n",
+                       "    try:\n        d = m.distribution(p)\n",
+                       "        if (d.read_text('INSTALLER') or '').strip() == 'pip': print(p)\n",
+                       "    except Exception: pass\n")
+         r <- .run(py0, c("-c", chk), env = .env_vars(envdir))
+         bad <- intersect(trimws(strsplit(r$stdout, "\n")[[1]]), .cia_conda_only)
+         if (length(bad)) {
+            .say("info", "installed by pip over conda-forge, given back to conda: ", paste(bad, collapse = ", "))
+            .run(py0, c("-m", "pip", "uninstall", "-y", bad), env = .env_vars(envdir))
+         }
+      }
+      .say("info", "update of the conda-forge packages")
+      conda_pkgs("install")
+      # pip may have written over files of conda packages: those are reinstalled from conda-forge
+      if (length(bad)) conda_pkgs("install", pkgs = bad, extra = "--force-reinstall")
+      .say("ok", "conda-forge packages up to date")
+   }
    py <- .env_python_of(envdir)
    if (is.null(py)) fail("No Python in ", envdir, ": run cia_setup(reinstall = TRUE).")
 
@@ -253,6 +286,10 @@ cia_setup <- function(envname = "canobsia", conda = "auto", gpu = c("auto", "cud
    .say("step", "4/4 check")
    v <- tryCatch(cia_info(), error = function(e) { .say("ko", conditionMessage(e)); NULL })
    if (!is.null(v)) {
+      errs <- v[grepl("_error$", names(v)) & !names(v) %in% c("device_error")]
+      for (n in names(errs)) .say("ko", "import of ", sub("_error$", "", n), " failed: ", errs[[n]])
+      if (length(errs)) .say("info", "Repair: canobsIA::cia_setup() again (it reinstalls the packages from conda-forge), ",
+                             "or cia_setup(reinstall = TRUE).")
       .say("ok", "Python ", v$python, ", canobsia ", v$canobsia, ", torch ", v$torch, ", timm ", v$timm)
       if (isTRUE(v$cuda_available)) .say("ok", "GPU: ", paste(v$gpus$name, collapse = ", "))
       else .say(if (gpu == "cuda") "ko" else "no", "no CUDA GPU seen by torch: computations on the CPU (slow)",
@@ -260,7 +297,9 @@ cia_setup <- function(envname = "canobsia", conda = "auto", gpu = c("auto", "cud
       cfg$versions <- v
       saveRDS(cfg, .cia_config_file())
    }
-   tryCatch(cia_selftest(), error = function(e) .say("ko", conditionMessage(e)))
+   st <- tryCatch(cia_selftest(), error = function(e) { .say("ko", conditionMessage(e)); FALSE })
    .say("ok", "configuration saved in ", .cia_config_file())
+   if (!isTRUE(st)) warning("The self-test of the Python environment failed (see above): cia_features() will not work. ",
+                            "Run cia_setup() again, or cia_setup(reinstall = TRUE). Log: ", log, call. = FALSE)
    invisible(cfg)
 }

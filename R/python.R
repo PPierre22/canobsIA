@@ -108,7 +108,11 @@ cia_config <- function() {
    }
    out <- jsonlite::read_json(fr, simplifyVector = FALSE)
    .check_origin(out$origin)
-   if (!isTRUE(out$ok)) stop("canobsia.", module, ".", fun, "(): ", out$error, call. = FALSE)
+   if (!isTRUE(out$ok)) {
+      hint <- if (grepl("ImportError|DLL load failed|ModuleNotFoundError", out$error))
+         "\nThe Python environment is incomplete or damaged: run canobsIA::cia_setup() again to repair it."
+      stop("canobsia.", module, ".", fun, "(): ", out$error, hint, call. = FALSE)
+   }
    out$result
 }
 
@@ -134,7 +138,9 @@ cia_info <- function() {
 cia_selftest <- function() {
    r <- .cia_python(c("-m", "canobsia", "selftest"), echo = FALSE)
    res <- tryCatch(jsonlite::fromJSON(utils::tail(strsplit(trimws(r$stdout), "\n")[[1]], 1)), error = function(e) NULL)
-   if (is.null(res) || !isTRUE(res$ok)) stop("Self-test of canobsia failed:\n", r$stdout, r$stderr, call. = FALSE)
+   if (is.null(res) || !isTRUE(res$ok))
+      stop("Self-test of canobsia failed: ", if (!is.null(res$error)) res$error else paste0("\n", r$stdout, r$stderr),
+           call. = FALSE)
    message("[OK] canobsia self-test passed on ", res$device, " (", res$seconds, " s)")
    invisible(TRUE)
 }

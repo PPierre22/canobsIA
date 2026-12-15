@@ -32,9 +32,12 @@ def _versions():
     import canobsia
     out = {"python": platform.python_version(), "canobsia": canobsia.__version__,
            "canobsia_path": _origin(), "executable": sys.executable.replace("\\", "/")}
-    for name in ("numpy", "torch", "torchvision", "timm", "torchgeo", "rasterio", "geopandas"):
+    for name, mod in (("numpy", "numpy"), ("pillow", "PIL.Image"), ("torch", "torch"), ("torchvision", "torchvision"),
+                      ("timm", "timm"), ("torchgeo", "torchgeo"), ("rasterio", "rasterio"), ("geopandas", "geopandas")):
         try:
-            out[name] = importlib.import_module(name).__version__
+            m = importlib.import_module(mod)
+            out[name] = getattr(m, "__version__", None) or getattr(importlib.import_module(mod.split(".")[0]),
+                                                                   "__version__", "?")
         except Exception as e:  # noqa: BLE001 - reported, not raised
             out[name] = None
             out[name + "_error"] = f"{type(e).__name__}: {e}"

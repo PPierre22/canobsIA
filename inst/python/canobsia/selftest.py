@@ -2,6 +2,7 @@
 Self-test of the environment: feature map (mode v2) of a small synthetic mosaic with an untrained DINOv2 ViT-S/14
 (no download), on the default device. Checks that torch, timm and rasterio work together.
 """
+import importlib
 import os
 import tempfile
 import time
@@ -18,6 +19,13 @@ def run(device="auto"):
     from canobsia.features import v2
 
     t0 = time.time()
+    # the imports that the feature maps need, one by one, so that a broken one is named (e.g. a DLL of Pillow)
+    for mod in ("numpy", "PIL.Image", "torch", "torchvision", "timm", "rasterio"):
+        try:
+            importlib.import_module(mod)
+        except Exception as e:  # noqa: BLE001 - reported to R
+            return {"ok": False, "error": f"import of {mod} failed: {type(e).__name__}: {e}",
+                    "seconds": round(time.time() - t0, 1)}
     dev = _device.resolve(device)
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "20260101_Test_ORTHO.tif")
