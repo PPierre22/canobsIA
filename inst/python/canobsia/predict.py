@@ -61,7 +61,8 @@ def _check_features(src, model, path, force):
     if mode is None:
         # maps of DL_pheno itself (no tags): legacy if uint8
         mode = "legacy" if src.dtypes[0] == "uint8" else "unknown"
-    if mode != need["mode"] and not force:
+    family = {"legacy": "legacy", "legacy_norm": "legacy"}
+    if family.get(mode, mode) != family.get(need["mode"], need["mode"]) and not force:
         raise ValueError(f"{path}: feature maps of mode {mode!r}, the coefficients {model['name']!r} were trained on "
                          f"mode {need['mode']!r}: the prediction would be meaningless (force=True to do it anyway)")
     return mode

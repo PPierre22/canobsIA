@@ -18,6 +18,13 @@ device (the original called .cuda()), the first mosaic of the folder is no longe
 the raster is closed. Results are bit-identical only with the same hardware type and library versions (GPU and
 CPU kernels differ slightly).
 
+Two versions of feature_maps_gen.py exist in the history of DL_pheno, they differ by one line:
+  - normalize=False: version of 2026-11-30 (commit 9989117, the current one): tiles given raw (0-255) to DINOv2,
+    which saturates a few dimensions: after the per-file min-max, almost all the 384 bands are 0;
+  - normalize=True: version of 2026-11-26 (commit 4b6612e, kept in legacy/DL_pheno_versions): the dataset received
+    transforms=AugmentationSequential(Resize(518), Normalize(mean * 255, std * 255)), i.e. the ImageNet
+    normalisation of DINOv2 (Resize of a 518 px tile to 518 px is the identity).
+
 Needs torchgeo < 0.8 (GridGeoSampler / BoundingBox API used by DL_pheno).
 """
 import numpy as np
@@ -46,8 +53,12 @@ def get_patch_bboxes(image_bbox, image_size=518, patch_size=16):
     return patch_boxes
 
 
-def compute(mosaic, out_file, model, device="cuda", stride=130, batch_size=16, num_workers=4, size=518):
-    """Feature map of one mosaic, written to out_file (uint8, 384 bands), exactly as DL_pheno did."""
+def compute(mosaic, out_file, model, device="cuda", stride=130, batch_size=16, num_workers=4, size=518,
+            normalize=False):
+    """
+    Feature map of one mosaic, written to out_file (uint8, 384 bands), exactly as DL_pheno did.
+    normalize: True = version of 2026-11-26 (ImageNet normalisation of the tiles), False = version of 2026-11-30.
+    """
     try:
         from torchgeo.datasets import BoundingBox, RasterDataset, stack_samples
         from torchgeo.samplers import GridGeoSampler
@@ -78,6 +89,10 @@ def compute(mosaic, out_file, model, device="cuda", stride=130, batch_size=16, n
         if len(images.shape) > 4:
             images = images.squeeze(1)
         batch_bboxes = batch['bbox'] if 'bbox' in batch else batch['bounds']   # torchgeo < 0.7 | 0.7
+        if normalize:      # T.Normalize(mean=[0.485*255, ...], std=[0.229*255, ...]) of the version of 2026-11-26
+            mean = torch.tensor([0.485 * 255, 0.456 * 255, 0.406 * 255], dtype=images.dtype).view(1, 3, 1, 1)
+            std = torch.tensor([0.229 * 255, 0.224 * 255, 0.225 * 255], dtype=images.dtype).view(1, 3, 1, 1)
+            images = (images - mean) / std
         images = images.type(torch.float)
         images = torch.nan_to_num(images, nan=0)
         images = images.to(device)

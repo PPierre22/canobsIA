@@ -69,3 +69,56 @@ def test_legacy_port_identical_to_original(tmp_path, monkeypatch):
     with rasterio.open(out_orig / "20260201_B_feat.tif") as a, rasterio.open(out) as b:
         assert a.profile == b.profile
         np.testing.assert_array_equal(a.read(), b.read())
+
+
+ORIGINAL_1126 = os.path.join(os.path.dirname(__file__), "..", "..", "..", "legacy", "DL_pheno_versions",
+                             "feature_maps_gen_4b6612e_2026-11-26.py")
+
+
+@pytest.mark.skipif(not os.path.exists(ORIGINAL_1126), reason="legacy/DL_pheno_versions not present")
+def test_legacy_normalize_identical_to_version_of_2026_11_26(tmp_path):
+    """normalize=True reproduces the version of 26/11 (tiles normalised by transforms=AugmentationSequential(...))."""
+    img_dir, out_orig, out_port = tmp_path / "img", tmp_path / "orig", tmp_path / "port"
+    for d in (img_dir, out_orig, out_port):
+        d.mkdir()
+    _mosaic(str(img_dir / "20260201_B.tif"), 2)
+    src = open(ORIGINAL_1126, encoding="utf-8").read()
+    src = re.sub(r'img_dir = "[^"]*"', f'img_dir = r"{img_dir}"', src)
+    src = re.sub(r'out_dir = "[^"]*"', f'out_dir = r"{out_orig}"', src)
+    src = src.replace("images = images.cuda()", "images = images.to('cpu')")
+    src = src.replace("batch['bbox']", "(batch['bbox'] if 'bbox' in batch else batch['bounds'])")  # torchgeo 0.7
+    # AugmentationSequential of torchgeo < 0.6 applied its torchvision transforms to sample["image"]; newer
+    # versions changed the API: the same torchvision transforms are applied here to sample["image"]
+    src = src.replace('transforms = AugmentationSequential(T.Resize((targSize, targSize)), T.Normalize(mean=mean, '
+                      'std=std), data_keys=["image"])',
+                      'transforms = _Aug(T.Resize((targSize, targSize)), T.Normalize(mean=mean, std=std))')
+    assert "_Aug(" in src
+
+    class _Aug:
+        def __init__(self, *ts):
+            self.ts = ts
+
+        def __call__(self, sample):
+            x = sample["image"]
+            for t in self.ts:
+                x = t(x)
+            sample["image"] = x
+            return sample
+    ns = {"__name__": "__main__", "__file__": ORIGINAL_1126, "_Aug": _Aug}
+    import builtins
+    import timm
+    real_create = timm.create_model
+    timm.create_model = lambda *a, **k: Fake384()
+    real_print = builtins.print
+    try:
+        builtins.print = lambda *a, **k: None
+        exec(compile(src, ORIGINAL_1126, "exec"), ns)
+    finally:
+        timm.create_model = real_create
+        builtins.print = real_print
+    out = str(out_port / "20260201_B_feat.tif")
+    legacy.compute(str(img_dir / "20260201_B.tif"), out, Fake384(), device="cpu", stride=130, batch_size=4,
+                   num_workers=0, normalize=True)
+    with rasterio.open(out_orig / "20260201_B_feat.tif") as a, rasterio.open(out) as b:
+        assert a.profile == b.profile
+        np.testing.assert_array_equal(a.read(), b.read())

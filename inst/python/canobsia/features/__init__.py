@@ -2,12 +2,13 @@
 Feature maps of orthomosaics: every patch of 14 x 14 pixels of the mosaic gets the vector of its DINOv2 token
 (384 values for ViT-S/14), written as a GeoTIFF with one band per dimension, at 1/14 of the resolution of the mosaic.
 
-Two modes:
+Three modes:
   - "v2" (default): weighted mean of the overlapping tiles, inputs normalised as DINOv2 expects, nodata handled,
     values kept in physical units (int16 with a scale factor, or float32), memory bounded (rolling buffer).
   - "legacy": exact port of feature_maps_gen.py of DL_pheno (H. Tulet), kept to reproduce the feature maps on which
     the existing deciduousness regression was trained. Needs torchgeo < 0.8. Its known defects are kept on purpose
-    (see canobsia/features/legacy.py and the README).
+    (see canobsia/features/legacy.py and the README). Version of 2026-11-30: tiles given raw (0-255) to DINOv2.
+  - "legacy_norm": the same, version of 2026-11-26: tiles normalised (ImageNet mean / std) before DINOv2.
 """
 import os
 import time
@@ -17,7 +18,7 @@ from canobsia import mosaics as _mosaics
 
 def output_path(mosaic, out_dir, mode):
     name = os.path.basename(mosaic)
-    if mode == "legacy":
+    if mode in ("legacy", "legacy_norm"):
         return os.path.join(out_dir, name.split(".")[0] + "_feat.tif")   # same name as DL_pheno
     return os.path.join(out_dir, os.path.splitext(name)[0] + "_feat_v2.tif")
 
@@ -35,9 +36,10 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
     """
     from canobsia import backbones, device as _device
 
-    if mode not in ("v2", "legacy"):
-        raise ValueError("mode must be 'v2' or 'legacy'")
-    if mode == "legacy" and (backbone != "dinov2_vits14" or tile_size not in (None, 518) or resolution):
+    if mode not in ("v2", "legacy", "legacy_norm"):
+        raise ValueError("mode must be 'v2', 'legacy' or 'legacy_norm'")
+    leg = mode in ("legacy", "legacy_norm")
+    if leg and (backbone != "dinov2_vits14" or tile_size not in (None, 518) or resolution):
         raise ValueError("mode='legacy' only exists for backbone='dinov2_vits14', tiles of 518 px, native resolution")
     found = _mosaics.find(inputs, pattern=pattern)
     if not found:
@@ -52,7 +54,7 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
           + (f", {precision}" if mode == "v2" else ""), flush=True)
     model, spec, wsrc = backbones.load(backbone, weights=weights, device=dev, tile_size=tile_size,
                                        weights_dir=weights_dir)
-    stride = stride or (130 if mode == "legacy" else spec.stride)
+    stride = stride or (130 if leg else spec.stride)
 
     results = []
     for i, m in enumerate(found, 1):
@@ -67,10 +69,10 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
         print(f"[canobsia] {i}/{len(found)} {m['name']}", flush=True)
         t0 = time.time()
         try:
-            if mode == "legacy":
+            if leg:
                 from canobsia.features import legacy
                 legacy.compute(m["path"], out, model, device=dev, stride=stride, batch_size=batch_size,
-                               num_workers=num_workers)
+                               num_workers=num_workers, normalize=mode == "legacy_norm")
             else:
                 from canobsia.features import v2
                 st = {}

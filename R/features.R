@@ -9,13 +9,16 @@
 #' Two modes:
 #' * `"v2"` (default): weighted mean of the overlapping tiles, inputs normalised as DINOv2 expects, nodata handled,
 #'   same scale of values for every mosaic. Output `<mosaic>_feat_v2.tif`.
-#' * `"legacy"`: exact reproduction of `feature_maps_gen.py` of DL_pheno (H. Tulet), on which the current
-#'   deciduousness regression was trained, defects included (see the README). Output `<mosaic>_feat.tif`.
+#' * `"legacy"`: exact reproduction of `feature_maps_gen.py` of DL_pheno (H. Tulet), current version (2026-11-30),
+#'   defects included (see the README): tiles given raw (0-255) to DINOv2. Output `<mosaic>_feat.tif`.
+#' * `"legacy_norm"`: the same code in its version of 2026-11-26, where the tiles were normalised (ImageNet mean /
+#'   std) before DINOv2. Very likely the version of the training of the regression of H. Tulet (`coefs = "HT"` of
+#'   [cia_predict_deciduousness()]): with `"legacy"`, 383 of the 384 bands are 0 after the min-max of the file.
 #'
 #' @param mosaics orthomosaics (.tif files) and/or folders of orthomosaics (output of canobsR). Files whose name
 #'   contains "mask" are ignored; the date is read in the name (YYYYMMDD).
 #' @param out_dir output folder.
-#' @param mode `"v2"` or `"legacy"`.
+#' @param mode `"v2"`, `"legacy"` or `"legacy_norm"`.
 #' @param device `"auto"`, `"cuda"`, `"cpu"` (or `"cuda:1"`, `"mps"`).
 #' @param backbone model, see [cia_backbones()]: `"dinov2_vits14"` (default, that of the article and of DL_pheno),
 #'   `"dinov3_vits16"`, `"dinov3_vitl16_sat"`, `"dinov2_vitb14_reg4_plantnet"` (local weights), ...
@@ -46,7 +49,7 @@
 #' f <- terra::rast(res$output[1])
 #' }
 #' @export
-cia_features <- function(mosaics, out_dir, mode = c("v2", "legacy"), backbone = "dinov2_vits14", device = "auto",
+cia_features <- function(mosaics, out_dir, mode = c("v2", "legacy", "legacy_norm"), backbone = "dinov2_vits14", device = "auto",
                          stride = NULL, batch_size = 8, dtype = c("int16", "float32"), weights = NULL,
                          overwrite = FALSE, pattern = NULL, precision = c("auto", "fp32", "fp16", "bf16"),
                          tile_size = NULL, resolution = NULL, weights_dir = NULL) {

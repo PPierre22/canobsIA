@@ -66,7 +66,7 @@ def _features_cli(argv):
                                 description="Feature maps (DINOv2 tokens) of canobs orthomosaics.")
     p.add_argument("inputs", nargs="+", help="orthomosaics (.tif) or folders of orthomosaics")
     p.add_argument("-o", "--out-dir", required=True)
-    p.add_argument("--mode", default="v2", choices=["v2", "legacy"])
+    p.add_argument("--mode", default="v2", choices=["v2", "legacy", "legacy_norm"])
     p.add_argument("--backbone", default="dinov2_vits14")
     p.add_argument("--weights", default=None, help="local weights file (offline use)")
     p.add_argument("--device", default="auto")
