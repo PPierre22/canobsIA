@@ -5,8 +5,8 @@ scikit-learn, no code run when a model is read.
 
 Available coefficient sets (`coefs=`):
   - "HT": regression of Hadrien Tulet (DL_pheno, log_regression_model_LD_overlap126_BouamPix.pkl), on the legacy
-    feature maps (cia_features(mode = "legacy")). Output: probability of its class 0, as his
-    logistic_regression.py wrote it (x 254 in uint8, 255 = nodata).
+    feature maps of mode "legacy_norm" (cia_features(mode = "legacy_norm")). Output: probability of its class 0
+    = leafy, i.e. P(leaf), as his logistic_regression.py wrote it (x 254 in uint8, 255 = nodata).
 Other sets can be added as new JSON files (same fields), e.g. after a new training.
 
 The prediction is p = 1 / (1 + exp(-(X . coef + intercept))) for class 1, and 1 - p for class 0, computed in
@@ -59,9 +59,12 @@ def _check_features(src, model, path, force):
         raise ValueError(f"{path}: {src.count} bands, the coefficients {model['name']!r} need {need['n']}")
     mode = tags.get("CANOBS_FEATURES_MODE")
     if mode is None:
-        # maps of DL_pheno itself (no tags): legacy if uint8
-        mode = "legacy" if src.dtypes[0] == "uint8" else "unknown"
-    family = {"legacy": "legacy", "legacy_norm": "legacy"}
+        # maps of DL_pheno itself (no tags): legacy, version unknown, if uint8
+        mode = "legacy_unknown_version" if src.dtypes[0] == "uint8" else "unknown"
+    if mode == "legacy" and need["mode"] == "legacy_norm" and not force:
+        raise ValueError(f"{path}: feature maps of mode 'legacy' (raw tiles, 383 of the 384 bands are 0): the "
+                         f"coefficients {model['name']!r} need mode 'legacy_norm' (force=True to do it anyway)")
+    family = {"legacy": "legacy", "legacy_norm": "legacy", "legacy_unknown_version": "legacy"}
     if family.get(mode, mode) != family.get(need["mode"], need["mode"]) and not force:
         raise ValueError(f"{path}: feature maps of mode {mode!r}, the coefficients {model['name']!r} were trained on "
                          f"mode {need['mode']!r}: the prediction would be meaningless (force=True to do it anyway)")

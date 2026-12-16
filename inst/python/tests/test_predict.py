@@ -19,7 +19,7 @@ def test_coefficients_reproduce_sklearn_predict_proba():
     p = predict.proba(d["X"], m)
     assert np.max(np.abs(p - d["p0"])) < 1e-12
     assert np.array_equal((254 * p).astype(np.uint8), (254 * d["p0"]).astype(np.uint8))
-    assert m["coef"].shape == (384,) and m["features"]["mode"] == "legacy"
+    assert m["coef"].shape == (384,) and m["features"]["mode"] == "legacy_norm"
 
 
 def test_map_with_nodata_from_the_mosaic(tmp_path):
@@ -62,3 +62,13 @@ def test_refuses_v2_maps_and_unknown_coefs(tmp_path):
     with pytest.raises(ValueError, match="unknown coefficient set"):
         predict.load("XX")
     assert [a["coefs"] for a in predict.available()] == ["HT"]
+
+
+def test_refuses_legacy_maps_with_raw_tiles(tmp_path):
+    feat = str(tmp_path / "20250101_S_ORTHO_feat.tif")
+    with rasterio.open(feat, "w", driver="GTiff", width=4, height=4, count=384, dtype="uint8",
+                       crs="EPSG:32633", transform=from_origin(0, 0, 0.7, 0.7)) as f:
+        f.write(np.zeros((384, 4, 4), np.uint8))
+        f.update_tags(CANOBS_FEATURES_MODE="legacy")
+    res = predict.run([feat], str(tmp_path / "o"))
+    assert res[0]["status"] == "error" and "legacy_norm" in res[0]["error"]

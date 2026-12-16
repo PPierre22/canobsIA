@@ -14,9 +14,10 @@ cia_coefs <- function() {
 #' in the package (one set per name, see [cia_coefs()]), not in a pickle: the result does not depend on the version
 #' of scikit-learn. A test checks that the predictions are those of scikit-learn's `predict_proba`.
 #'
-#' * `coefs = "HT"`: regression of Hadrien Tulet (DL_pheno), trained on the legacy feature maps: use it on maps of
-#'   `cia_features(mode = "legacy")` only (maps of mode v2 are refused). Its output is, as in his script, the
-#'   probability of his class 0, written x 254 in uint8 (255 = nodata).
+#' * `coefs = "HT"`: regression of Hadrien Tulet (DL_pheno), trained on the legacy feature maps with normalised
+#'   tiles: use it on maps of `cia_features(mode = "legacy_norm")` only (maps of modes legacy and v2 are refused).
+#'   Its output is, as in his script, the probability of his class 0 = leafy, i.e. P(leaf), written x 254 in uint8
+#'   (255 = nodata).
 #'
 #' The legacy feature maps have no nodata: give the mosaics (`mosaics =`), or keep the maps made by canobsIA (which
 #' record their mosaic), so that the cells outside the mosaic are set to nodata.

@@ -5,12 +5,12 @@
  "source_file": "log_regression_model_LD_overlap126_BouamPix.pkl",
  "source_sha256": "f5ec77851ae373e3cda92c85b211ac21c756ee7d981fe2f70edc42f1108c3d47",
  "features": {
-  "mode": "legacy",
+  "mode": "legacy_norm",
   "backbone": "dinov2_vits14",
   "stride": 130,
   "n": 384,
   "scale": "uint8 0-255 (per-file min-max), used as is",
-  "note": "legacy feature maps of DL_pheno; version of feature_maps_gen.py used for the training not documented: the coefficients (all 384 non-zero, spread) point to the version of 2026-11-26 with normalised tiles (mode legacy_norm): with the version of 2026-11-30 (mode legacy) 383 of the 384 bands are 0 after the min-max."
+  "note": "legacy feature maps of DL_pheno, version of feature_maps_gen.py of 2026-11-26 (normalised tiles, mode legacy_norm): with the version of 2026-11-30 (mode legacy) 383 of the 384 bands are 0 after the min-max and the predictions are meaningless; with legacy_norm the 384 bands vary and the map matches the leafless crowns."
  },
  "sklearn": {
   "version": "1.8.0",
@@ -29,8 +29,8 @@
  "output_class": 0,
  "output": "probability of class 0 (predict_proba[:, 0]), as in logistic_regression.py of H. Tulet; written x 254 in uint8, 255 = nodata",
  "class_meaning": {
-  "0": "to be determined (see predict.check_classes)",
-  "1": "to be determined"
+  "0": "leafy: the output is P(leaf) (deduced on Bouamir 2026-01-05: class 0 covers ~87 % of the cells, the crowns with probability < 0.2 are the pale leafless crowns of the mosaic)",
+  "1": "leafless"
  },
  "intercept": -0.011177688304910035,
  "coef": [

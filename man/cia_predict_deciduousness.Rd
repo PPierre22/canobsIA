@@ -43,9 +43,10 @@ of scikit-learn. A test checks that the predictions are those of scikit-learn's 
 }
 \details{
 \itemize{
-\item \code{coefs = "HT"}: regression of Hadrien Tulet (DL_pheno), trained on the legacy feature maps: use it on maps of
-\code{cia_features(mode = "legacy")} only (maps of mode v2 are refused). Its output is, as in his script, the
-probability of his class 0, written x 254 in uint8 (255 = nodata).
+\item \code{coefs = "HT"}: regression of Hadrien Tulet (DL_pheno), trained on the legacy feature maps with normalised
+tiles: use it on maps of \code{cia_features(mode = "legacy_norm")} only (maps of modes legacy and v2 are refused).
+Its output is, as in his script, the probability of his class 0 = leafy, i.e. P(leaf), written x 254 in uint8
+(255 = nodata).
 }
 
 The legacy feature maps have no nodata: give the mosaics (\verb{mosaics =}), or keep the maps made by canobsIA (which
