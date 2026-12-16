@@ -18,7 +18,7 @@ cia_setup(
 \arguments{
 \item{envname}{name of the conda environment.}
 
-\item{conda}{path of the conda executable, or "auto".}
+\item{conda}{path of the conda executable, or "auto" (found on the computer, else Miniforge installed).}
 
 \item{gpu}{"auto" (CUDA build of torch if an NVIDIA GPU is found), "cuda" or "cpu".}
 
@@ -46,5 +46,7 @@ The configuration (invisibly), also saved for the next sessions (see \code{\link
 \description{
 Creates a conda environment (conda-forge) with Python, rasterio and geopandas, then installs torch (GPU or CPU
 build), timm and, for the legacy feature maps, torchgeo < 0.8. Uses the conda of canobsR if
-\code{canobsR::canobs_setup()} was run, or any conda / Miniforge found on the computer.
+\code{canobsR::canobs_setup()} was run, or any conda / Miniforge found on the computer; if there is none, installs
+Miniforge for the current user (Windows: \verb{\%LOCALAPPDATA\%/canobs/miniforge3}, elsewhere
+\verb{~/.local/share/canobs/miniforge3}, the place used by canobsR), without changing the PATH.
 }

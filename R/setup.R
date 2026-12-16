@@ -41,6 +41,56 @@
             error = function(e) list(status = 127L, stdout = "", stderr = conditionMessage(e)))
 }
 
+# Miniforge installed by cia_setup() when no conda is found: same place as canobsR::canobs_setup(), so that both
+# packages share it. On Windows the installer refuses paths with spaces: C:/canobs-miniforge3 then.
+.miniforge_dir <- function() {
+   if (.is_windows()) {
+      d <- file.path(Sys.getenv("LOCALAPPDATA"), "canobs", "miniforge3")
+      if (grepl(" ", d) || !nzchar(Sys.getenv("LOCALAPPDATA"))) d <- "C:/canobs-miniforge3"
+      d
+   } else {
+      path.expand("~/.local/share/canobs/miniforge3")
+   }
+}
+
+.miniforge_installer <- function() {
+   arch <- tolower(Sys.info()[["machine"]])
+   arch <- if (grepl("arm64|aarch64", arch)) "arm64" else "x86_64"
+   os <- Sys.info()[["sysname"]]
+   file <- if (.is_windows()) "Miniforge3-Windows-x86_64.exe" else if (os == "Darwin")
+      paste0("Miniforge3-MacOSX-", arch, ".sh") else
+      paste0("Miniforge3-Linux-", if (arch == "arm64") "aarch64" else "x86_64", ".sh")
+   paste0("https://github.com/conda-forge/miniforge/releases/latest/download/", file)
+}
+
+# downloads and installs Miniforge (conda-forge only, no Anaconda terms of service) for the current user, without
+# touching the PATH nor the registered Python. Returns the path of conda, or NULL.
+.install_miniforge <- function(dir = .miniforge_dir()) {
+   url <- .miniforge_installer()
+   inst <- file.path(tempdir(), basename(url))
+   .say("info", "download ", url)
+   old <- options(timeout = max(1800, getOption("timeout"))); on.exit(options(old), add = TRUE)
+   ok <- tryCatch(utils::download.file(url, inst, mode = "wb", quiet = TRUE) == 0,
+                  error = function(e) { .say("ko", "download failed: ", conditionMessage(e)); FALSE })
+   if (!ok) return(NULL)
+   dir.create(dirname(dir), recursive = TRUE, showWarnings = FALSE)
+   .say("info", "install in ", dir, " (a few minutes)")
+   if (.is_windows()) {
+      r <- .run(inst, c("/InstallationType=JustMe", "/RegisterPython=0", "/AddToPath=0", "/NoRegistry=1", "/S",
+                        paste0("/D=", normalizePath(dir, winslash = "\\", mustWork = FALSE))))
+      conda <- file.path(dir, "Scripts", "conda.exe")
+   } else {
+      r <- .run("bash", c(inst, "-b", "-p", dir))
+      conda <- file.path(dir, "bin", "conda")
+   }
+   unlink(inst)
+   if (!file.exists(conda)) {
+      .say("ko", "the installer of Miniforge ended with status ", r$status, " and no conda in ", dir)
+      return(NULL)
+   }
+   normalizePath(conda, winslash = "/")
+}
+
 # conda executable: the one recorded by canobsR (if installed and set up), else the usual places
 .find_conda <- function() {
    cand <- character(0)
@@ -124,10 +174,12 @@
 #'
 #' Creates a conda environment (conda-forge) with Python, rasterio and geopandas, then installs torch (GPU or CPU
 #' build), timm and, for the legacy feature maps, torchgeo < 0.8. Uses the conda of canobsR if
-#' `canobsR::canobs_setup()` was run, or any conda / Miniforge found on the computer.
+#' `canobsR::canobs_setup()` was run, or any conda / Miniforge found on the computer; if there is none, installs
+#' Miniforge for the current user (Windows: `%LOCALAPPDATA%/canobs/miniforge3`, elsewhere
+#' `~/.local/share/canobs/miniforge3`, the place used by canobsR), without changing the PATH.
 #'
 #' @param envname name of the conda environment.
-#' @param conda path of the conda executable, or "auto".
+#' @param conda path of the conda executable, or "auto" (found on the computer, else Miniforge installed).
 #' @param gpu "auto" (CUDA build of torch if an NVIDIA GPU is found), "cuda" or "cpu".
 #' @param torch_index URL of the pip index of torch, or NULL for the default: on Linux the build of PyPI (CUDA
 #'   included); on Windows `https://download.pytorch.org/whl/cu128` for a GPU (PyPI only has CPU builds there);
@@ -154,10 +206,16 @@ cia_setup <- function(envname = "canobsia", conda = "auto", gpu = c("auto", "cud
    fail <- function(...) stop(paste0(...), "\nFull log: ", log, call. = FALSE)
 
    .say("step", "1/4 conda")
-   if (identical(conda, "auto")) conda <- .find_conda()
+   if (identical(conda, "auto")) {
+      conda <- .find_conda()
+      if (is.null(conda)) {
+         .say("no", "no conda found on this computer: installation of Miniforge (conda-forge)")
+         conda <- .install_miniforge()
+      }
+   }
    if (is.null(conda) || !file.exists(conda)) {
-      .say("ko", "no conda found. Run canobsR::canobs_setup() first (it installs Miniforge), or install Miniforge ",
-           "(https://conda-forge.org/download/) and give its path: cia_setup(conda = \"...\")")
+      .say("ko", "no conda. Install Miniforge (https://conda-forge.org/download/) and give the path of its conda: ",
+           "cia_setup(conda = \"...\")")
       fail("conda not found.")
    }
    cver <- .conda_version(conda)
