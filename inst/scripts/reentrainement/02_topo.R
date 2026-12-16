@@ -45,6 +45,13 @@ labels$date <- as.Date(labels$date)
 read_crowns_attr <- function(path) {
   if (requireNamespace("sf", quietly = TRUE)) {
     x <- sf::st_read(path, quiet = TRUE)
+    # Mbalmayo est en longitude/latitude, avec quelques polygones invalides :
+    # passage en UTM (mètres) puis réparation, avant le calcul des surfaces
+    if (sf::st_is_longlat(x)) {
+      lon <- mean(sf::st_bbox(x)[c("xmin", "xmax")])
+      x <- sf::st_transform(x, 32600 + floor((lon + 180) / 6) + 1)
+    }
+    x <- sf::st_make_valid(x)
     x$surface_m2 <- as.numeric(sf::st_area(x))
     sf::st_drop_geometry(x)
   } else {                                     # secours sans sf : lecture SQLite directe
