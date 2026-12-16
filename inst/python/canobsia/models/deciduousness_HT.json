@@ -10,7 +10,7 @@
   "stride": 130,
   "n": 384,
   "scale": "uint8 0-255 (per-file min-max), used as is",
-  "note": "legacy feature maps of DL_pheno, version of feature_maps_gen.py of 2026-11-26 (normalised tiles, mode legacy_norm): with the version of 2026-11-30 (mode legacy) 383 of the 384 bands are 0 after the min-max and the predictions are meaningless; with legacy_norm the 384 bands vary and the map matches the leafless crowns."
+  "note": "legacy feature maps of DL_pheno with normalised tiles (mode legacy_norm): feature_maps_gen.py of 2026-11-26 (commit 7cb3ae8) or 2026-12-15 (commit f9a9f43), same values except a band along the east edge of the mosaic. With the version of 2026-11-30 (mode legacy) 383 of the 384 bands are 0 after the min-max and the predictions are meaningless; with legacy_norm the 384 bands vary and the map matches the leafless crowns."
  },
  "sklearn": {
   "version": "1.8.0",

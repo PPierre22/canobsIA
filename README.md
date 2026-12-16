@@ -62,13 +62,13 @@ res <- cia_features("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/FEATUR
 feat <- terra::rast(res$output[1])   # 384 bands, 1/14 of the resolution of the mosaic
 ```
 
-Two modes:
+Modes:
 
-| | `mode = "legacy"` | `mode = "v2"` (default) |
+| | `mode = "legacy_norm"` | `mode = "v2"` (default) |
 |---|---|---|
 | Use | apply the current deciduousness regression, trained on these features | new analyses, regression to be retrained |
 | Blending of overlapping tiles | weighted **sum** (uint8 counter truncates the Gaussian weights) | weighted **mean** |
-| Input of DINOv2 | raw 0-255 values | 0-1 then ImageNet mean / std |
+| Input of DINOv2 | 0-255 values then ImageNet mean x 255 / std x 255 | 0-1 then ImageNet mean / std |
 | Scale of the values | min-max per mosaic over the 384 bands, uint8 | physical units, same for all mosaics (int16 x 1/500, or float32) |
 | Position of the tokens | first token row one patch (14 px) too high | exact |
 | Nodata | none | alpha band / nodata / black pixels |
@@ -76,8 +76,13 @@ Two modes:
 | Output | `<mosaic>_feat.tif` | `<mosaic>_feat_v2.tif` |
 | Extra dependency | torchgeo >= 0.5, < 0.8 | none |
 
-The legacy mode is checked by a test (`inst/python/tests/test_features_legacy.py`) that runs the original script of
-`legacy/DL_pheno` and the port on the same mosaics, and requires identical files.
+`mode = "legacy_norm"` reproduces the current `feature_maps_gen.py` of DL_pheno (version of 2026-12-15, same values,
+except a band along the east edge of the mosaic, as that of 2026-11-26 on which the regression of H. Tulet was
+trained). `mode = "legacy"` reproduces its version of
+2026-11-30, where the tiles went raw to DINOv2 (almost all the bands are 0 after the min-max): kept only to reproduce
+maps made with that version. The three versions are checked by tests (`inst/python/tests/test_features_legacy.py`)
+that run the original scripts (`legacy/DL_pheno`, `legacy/DL_pheno_versions`) and the port on the same mosaics, and
+require identical files.
 
 ## Backbones
 

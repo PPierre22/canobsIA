@@ -7,7 +7,7 @@
 cia_features(
   mosaics,
   out_dir,
-  mode = c("v2", "legacy", "legacy_norm"),
+  mode = c("v2", "legacy_norm", "legacy"),
   backbone = "dinov2_vits14",
   device = "auto",
   stride = NULL,
@@ -28,7 +28,7 @@ contains "mask" are ignored; the date is read in the name (YYYYMMDD).}
 
 \item{out_dir}{output folder.}
 
-\item{mode}{\code{"v2"}, \code{"legacy"} or \code{"legacy_norm"}.}
+\item{mode}{\code{"v2"}, \code{"legacy_norm"} or \code{"legacy"}.}
 
 \item{backbone}{model, see \code{\link[=cia_backbones]{cia_backbones()}}: \code{"dinov2_vits14"} (default, that of the article and of DL_pheno),
 \code{"dinov3_vits16"}, \code{"dinov3_vitl16_sat"}, \code{"dinov2_vitb14_reg4_plantnet"} (local weights), ...}
@@ -75,15 +75,17 @@ This is the heavy step of the analyses (a GPU is strongly advised). To build tra
 mosaics, \code{\link[=cia_extract]{cia_extract()}} keeps only the cells of tree crowns, without writing these large files.
 }
 \details{
-Two modes:
+Three modes:
 \itemize{
 \item \code{"v2"} (default): weighted mean of the overlapping tiles, inputs normalised as DINOv2 expects, nodata handled,
 same scale of values for every mosaic. Output \verb{<mosaic>_feat_v2.tif}.
-\item \code{"legacy"}: exact reproduction of \code{feature_maps_gen.py} of DL_pheno (H. Tulet), current version (2026-11-30),
-defects included (see the README): tiles given raw (0-255) to DINOv2. Output \verb{<mosaic>_feat.tif}.
-\item \code{"legacy_norm"}: the same code in its version of 2026-11-26, where the tiles were normalised (ImageNet mean /
-std) before DINOv2. Very likely the version of the training of the regression of H. Tulet (\code{coefs = "HT"} of
-\code{\link[=cia_predict_deciduousness]{cia_predict_deciduousness()}}): with \code{"legacy"}, 383 of the 384 bands are 0 after the min-max of the file.
+\item \code{"legacy_norm"}: exact reproduction of \code{feature_maps_gen.py} of DL_pheno (H. Tulet), current version
+(2026-12-15), defects included (see the README): tiles normalised (ImageNet mean / std) before DINOv2. Same
+values (except a band along the east edge of the mosaic, < 518 px) as its version of 2026-11-26, on which the regression of H. Tulet was trained (\code{coefs = "HT"} of
+\code{\link[=cia_predict_deciduousness]{cia_predict_deciduousness()}}). Backbones \code{"dinov2_vits14"} (that of the regression), \code{"dinov2_vitb14"} or
+\code{"dinov2_vitl14"}. Output \verb{<mosaic>_feat.tif}.
+\item \code{"legacy"}: the same code in its version of 2026-11-30, where the tiles went raw (0-255) to DINOv2: 383 of the
+384 bands are 0 after the min-max of the file. Kept only to reproduce maps made with that version.
 }
 }
 \examples{

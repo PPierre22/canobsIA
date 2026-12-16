@@ -8,12 +8,20 @@ Three modes:
   - "legacy": exact port of feature_maps_gen.py of DL_pheno (H. Tulet), kept to reproduce the feature maps on which
     the existing deciduousness regression was trained. Needs torchgeo < 0.8. Its known defects are kept on purpose
     (see canobsia/features/legacy.py and the README). Version of 2026-11-30: tiles given raw (0-255) to DINOv2.
-  - "legacy_norm": the same, version of 2026-11-26: tiles normalised (ImageNet mean / std) before DINOv2.
+  - "legacy_norm": the same, current version (2026-12-15, same values as 2026-11-26 except a band
+    along the east edge): tiles normalised (ImageNet
+    mean / std) before DINOv2, output W/14 + 1 columns wide, backbones dinov2_vits14 (default, the one of the
+    regression of H. Tulet), dinov2_vitb14 or dinov2_vitl14.
 """
 import os
 import time
 
 from canobsia import mosaics as _mosaics
+
+
+# models that feature_maps_gen.py (version of 2026-12-15) handles: timm DINOv2 without register tokens (it drops only
+# the CLS token)
+LEGACY_NORM_BACKBONES = ("dinov2_vits14", "dinov2_vitb14", "dinov2_vitl14")
 
 
 def output_path(mosaic, out_dir, mode):
@@ -39,8 +47,13 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
     if mode not in ("v2", "legacy", "legacy_norm"):
         raise ValueError("mode must be 'v2', 'legacy' or 'legacy_norm'")
     leg = mode in ("legacy", "legacy_norm")
-    if leg and (backbone != "dinov2_vits14" or tile_size not in (None, 518) or resolution):
-        raise ValueError("mode='legacy' only exists for backbone='dinov2_vits14', tiles of 518 px, native resolution")
+    if mode == "legacy" and backbone != "dinov2_vits14":
+        raise ValueError("mode='legacy' only exists for backbone='dinov2_vits14'")
+    if mode == "legacy_norm" and backbone not in LEGACY_NORM_BACKBONES:
+        raise ValueError(f"mode='legacy_norm' only exists for backbone in {LEGACY_NORM_BACKBONES} (the timm models "
+                         "that feature_maps_gen.py of DL_pheno can load, without register tokens)")
+    if leg and (tile_size not in (None, 518) or resolution):
+        raise ValueError("the legacy modes only exist for tiles of 518 px at the native resolution")
     found = _mosaics.find(inputs, pattern=pattern)
     if not found:
         raise FileNotFoundError(f"no orthomosaic (.tif) found in {inputs}")
@@ -72,7 +85,8 @@ def run(inputs, out_dir, mode="v2", backbone="dinov2_vits14", weights=None, devi
             if leg:
                 from canobsia.features import legacy
                 legacy.compute(m["path"], out, model, device=dev, stride=stride, batch_size=batch_size,
-                               num_workers=num_workers, normalize=mode == "legacy_norm")
+                               num_workers=num_workers,
+                               version="2026-12-15" if mode == "legacy_norm" else "2026-11-30")
             else:
                 from canobsia.features import v2
                 st = {}

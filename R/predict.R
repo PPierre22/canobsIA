@@ -34,7 +34,7 @@ cia_coefs <- function() {
 #'   frac_above_0_5, n_cells, error.
 #' @examples
 #' \dontrun{
-#' f <- cia_features("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/FEATURES_legacy", mode = "legacy")
+#' f <- cia_features("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/FEATURES_legacy", mode = "legacy_norm")
 #' p <- cia_predict_deciduousness(f$output, "D:/canobs/Bouamir/PRED_HT", coefs = "HT")
 #' terra::plot(terra::rast(p$output[1]))
 #' }
