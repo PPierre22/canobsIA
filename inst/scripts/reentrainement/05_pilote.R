@@ -5,8 +5,7 @@
 #
 #   Auteur : PPierre22
 #
-#   À lancer sur le laptop à GPU, avec les deux mosaïques copiées sur le disque
-#   externe :
+#   À lancer sur le laptop à GPU, avec les deux mosaïques copiées en local :
 #     - Mbalmayo : 20230312_Mbalmayo_ORTHO_aligned_local.tif (113 couronnes D)
 #     - Bouamir  : 20230120_Bouamir_ORTHO_aligned_local.tif  (61 couronnes D)
 #   Ce sont les dates labellisées qui ont le plus de couronnes défeuillées : on
@@ -28,12 +27,23 @@ library(canobsIA)
 
 # ── 0. Chemins à adapter ─────────────────────────────────────────────────────
 
-dir_out   <- "E:/canobsIA_trainData/sorties"          # sorties des étapes 1 à 4 (copiées sur le disque externe)
-dir_mosa  <- "E:/canobsIA_trainData/mosaiques"        # les deux mosaïques du pilote
-dir_feat  <- "E:/canobsIA_trainData/features_pilote"  # sorties du pilote
+base     <- "D:/IA_train"                                # mosaïques et sorties des étapes 1 à 4
+dir_feat <- file.path(base, "features_pilote")           # sorties du pilote
 
 pilote <- c(Mbalmayo = "20230312_Mbalmayo_ORTHO_aligned_local.tif",
             Bouamir  = "20230120_Bouamir_ORTHO_aligned_local.tif")
+
+# Retrouve un fichier n'importe où sous `base` (évite d'avoir à donner les sous-dossiers)
+tous <- list.files(base, recursive = TRUE, full.names = TRUE)
+trouver <- function(nom) {
+  f <- tous[basename(tous) == nom]
+  if (length(f) == 0) stop("Fichier introuvable sous ", base, " : ", nom, call. = FALSE)
+  f[1]
+}
+chemin_mosa   <- sapply(pilote, trouver)
+chemin_points <- sapply(names(pilote), function(s) trouver(paste0("points_", s, ".gpkg")))
+chemin_couples <- trouver("couples_couronne_date.csv")
+print(c(chemin_mosa, chemin_points, chemin_couples))
 
 modeles <- c("dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vits16")
 
@@ -42,8 +52,8 @@ modeles <- c("dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vits16")
 duree <- list()
 for (site in names(pilote)) {
   t0 <- Sys.time()
-  res <- cia_extract(mosaics    = file.path(dir_mosa, pilote[[site]]),
-                     crowns     = file.path(dir_out, paste0("points_", site, ".gpkg")),
+  res <- cia_extract(mosaics    = chemin_mosa[[site]],
+                     crowns     = chemin_points[[site]],
                      out_dir    = file.path(dir_feat, site),
                      id_col     = "point_id",
                      keep_cols  = c("id", "site", "tx_sp_lvl", "pli_spatial"),
@@ -71,7 +81,7 @@ cat("Durée estimée du grand calcul :", round(78 * h[["Mbalmayo"]] + 71 * h[["B
 
 # ── 3. Contrôle rapide des valeurs : D contre L à la date du pilote ──────────
 
-couples <- read.csv(file.path(dir_out, "couples_couronne_date.csv"), colClasses = c(id = "character"))
+couples <- read.csv(chemin_couples, colClasses = c(id = "character"))
 for (site in names(pilote)) {
   d <- cia_read_crowns(file.path(dir_feat, site, "dinov2_vits14"))
   d$id <- as.character(d$id)
