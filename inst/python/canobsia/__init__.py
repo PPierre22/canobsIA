@@ -4,7 +4,7 @@ canobsia: deep learning analyses of the RGB orthomosaics of the canobs drone obs
 Takes the orthomosaics produced by canobsR / canobspy and computes, with vision foundation models:
   - feature maps (DINOv2 / DINOv3 tokens written as a georeferenced multi-band GeoTIFF), the heavy step;
   - features of the cells of tree crowns over series of mosaics, in Parquet (training data);
-  - (to come) maps of crown deciduousness predicted from these features;
+  - maps of deciduousness predicted from these features (coefficients stored in canobsia/models);
   - (to come) segmentation of the phenophases (leafy / leafless / flushing).
 
 Used by the R package canobsIA, or on its own (command line ``python -m canobsia``, scripts).
@@ -17,7 +17,7 @@ import importlib
 
 __version__ = "0.2.0"  # same version as the R package canobsIA
 
-_SUBMODULES = ("mosaics", "features", "tiling", "backbones", "device", "selftest", "bench", "provenance", "extract", "sample",
+_SUBMODULES = ("mosaics", "features", "tiling", "backbones", "device", "selftest", "bench", "provenance", "extract", "sample", "predict",
                "openmp")
 
 

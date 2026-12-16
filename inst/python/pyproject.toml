@@ -23,5 +23,8 @@ Homepage = "https://github.com/PPierre22/canobsIA"
 [tool.setuptools]
 packages = ["canobsia", "canobsia.features"]
 
+[tool.setuptools.package-data]
+canobsia = ["models/*.json"]
+
 [tool.setuptools.dynamic]
 version = {attr = "canobsia.__version__"}
