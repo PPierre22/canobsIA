@@ -7,6 +7,8 @@
 cia_setup(
   envname = "canobsia",
   conda = "auto",
+  conda_dir = NULL,
+  ask = interactive(),
   gpu = c("auto", "cuda", "cpu"),
   torch_index = NULL,
   legacy = TRUE,
@@ -18,7 +20,14 @@ cia_setup(
 \arguments{
 \item{envname}{name of the conda environment.}
 
-\item{conda}{path of the conda executable, or "auto" (found on the computer, else Miniforge installed).}
+\item{conda}{path of the conda executable. \code{"auto"}: the conda of canobsR, else one found on this computer, else
+Miniforge is installed in \code{conda_dir}. \code{"miniforge"}: always the Miniforge of \code{conda_dir} (installed if absent).}
+
+\item{conda_dir}{where to install Miniforge. Default: \verb{\%LOCALAPPDATA\%/canobs/miniforge3} on Windows,
+\verb{~/.local/share/canobs/miniforge3} elsewhere (the folder of canobsR), or \verb{C:/canobs-miniforge3} if the Windows
+user folder contains spaces or accents.}
+
+\item{ask}{logical. Asks before installing Miniforge (default: in interactive sessions).}
 
 \item{gpu}{"auto" (CUDA build of torch if an NVIDIA GPU is found), "cuda" or "cpu".}
 
@@ -47,6 +56,6 @@ The configuration (invisibly), also saved for the next sessions (see \code{\link
 Creates a conda environment (conda-forge) with Python, rasterio and geopandas, then installs torch (GPU or CPU
 build), timm and, for the legacy feature maps, torchgeo < 0.8. Uses the conda of canobsR if
 \code{canobsR::canobs_setup()} was run, or any conda / Miniforge found on the computer; if there is none, installs
-Miniforge for the current user (Windows: \verb{\%LOCALAPPDATA\%/canobs/miniforge3}, elsewhere
-\verb{~/.local/share/canobs/miniforge3}, the place used by canobsR), without changing the PATH.
+Miniforge for the current user, as \code{canobsR::canobs_setup()} does (same folder: both packages share it), without
+administrator rights and without changing the PATH.
 }
