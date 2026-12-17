@@ -26,22 +26,23 @@ library(canobsIA)
 stopifnot(packageVersion("canobsIA") >= "0.2.1")
 
 # ── 0. Chemins à adapter ─────────────────────────────────────────────────────
+# Réglé pour le PC de bureau (sans le disque D: du laptop) :
+#   - mosaïques du pilote dans C:/R_projects/canobsIA_data ;
+#   - points du pilote dans C:/R_projects/canobsIA_trainData/points_pilote. Ce sont les points
+#     de 04_points.R recalés au centre de leur cellule DINOv3 (16 px) : Pl@ntNet a la même grille,
+#     donc chaque point tombe dans la même cellule et garde son point_id.
 
-base     <- "D:/IA_train"
-dir_feat <- file.path(base, "features_pilote")
+dir_mosa   <- "C:/R_projects/canobsIA_data"
+dir_points <- "C:/R_projects/canobsIA_trainData/points_pilote"
+dir_feat   <- "C:/R_projects/canobsIA_trainData/features_pilote"
 poids_plantnet <- "C:/R_projects/canobsIA_tmp/model_fondation/plantnet_dinov3_290m_timm.pth"
 
 pilote <- c(Mbalmayo = "20230312_Mbalmayo_ORTHO_aligned_local.tif",
             Bouamir  = "20230120_Bouamir_ORTHO_aligned_local.tif")
 
-tous <- list.files(base, recursive = TRUE, full.names = TRUE)
-trouver <- function(nom) {
-  f <- tous[basename(tous) == nom]
-  if (length(f) == 0) stop("Fichier introuvable sous ", base, " : ", nom, call. = FALSE)
-  f[1]
-}
-chemin_mosa   <- sapply(pilote, trouver)
-chemin_points <- sapply(names(pilote), function(s) trouver(paste0("points_", s, ".gpkg")))
+chemin_mosa   <- file.path(dir_mosa, pilote); names(chemin_mosa) <- names(pilote)
+chemin_points <- file.path(dir_points, paste0("points_", names(pilote), ".gpkg")); names(chemin_points) <- names(pilote)
+stopifnot(file.exists(chemin_mosa), file.exists(chemin_points))
 stopifnot(file.exists(poids_plantnet),
           file.exists(file.path(dirname(poids_plantnet), "plantnet_dinov3_models.py")))
 
