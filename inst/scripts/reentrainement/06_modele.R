@@ -46,7 +46,7 @@ dir_feat <- "D:/IA_train/features"               # <site>/<modèle>/crowns/*.par
 file_couples <- "D:/IA_train/couples_couronne_date.csv"
 dir_res  <- "D:/IA_train/modele"
 
-modeles <- c("dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vits16")
+modeles <- c("dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vits16", "dinov3_vitl16_plantnet")
 min_valid_frac <- 1        # cellule entièrement dans la mosaïque
 min_points     <- 3        # couronne x date retenue si au moins 3 points valides
 graine         <- 1
@@ -178,6 +178,10 @@ decoupages <- function(d) {
 
 resultats <- list(); predictions <- list()
 for (modele in modeles) {
+  if (!any(grepl(paste0("/", modele, "/"), list.files(dir_feat, "\\.parquet$", recursive = TRUE, full.names = TRUE),
+                 fixed = TRUE))) {
+    message(modele, " : pas encore de features, modèle sauté"); next
+  }
   d <- compiler(modele) %>% filter(!is.na(label_pur))
   jeux <- list(features = grep("^f\\d+$", names(d), value = TRUE))
   if (modele == modeles[1]) jeux$couleur_RGB <- c("R", "G", "B")   # référence, une seule fois

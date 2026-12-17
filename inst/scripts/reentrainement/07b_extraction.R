@@ -27,7 +27,9 @@ library(canobsIA)
 base       <- "D:/IA_train"                      # sorties des étapes 1 à 4 (points, couples)
 dir_disque <- "E:/mosaiques"                     # mosaïques copiées par 07a
 dir_feat   <- "E:/features"                      # features : <site>/<modèle>/crowns/*.parquet
-modeles    <- c("dinov3_vits16", "dinov2_vits14", "dinov2_vits14_reg4")
+modeles    <- c("dinov3_vits16", "dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vitl16_plantnet")
+# Poids des modèles locaux (non publiés) : le fichier .py de l'architecture doit être dans le même dossier
+poids      <- list(dinov3_vitl16_plantnet = "C:/R_projects/canobsIA_tmp/model_fondation/plantnet_dinov3_290m_timm.pth")
 
 if (exists("cia_paths")) for (nm in names(cia_paths)) assign(nm, cia_paths[[nm]])
 
@@ -61,6 +63,7 @@ repeat {
                 id_col     = "point_id",
                 keep_cols  = c("id", "site", "tx_sp_lvl", "pli_spatial"),
                 backbones  = m,
+                weights    = if (m %in% names(poids)) poids[m] else NULL,
                 stride     = NULL, resolution = 0.05, precision = "fp16", dtype = "float32")
   }
   n_fait <- sum(mapply(function(s, f) all(sapply(modeles, function(m) fait(s, f, m))), mosa$site, mosa$fichier))
