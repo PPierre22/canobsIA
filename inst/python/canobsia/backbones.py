@@ -11,6 +11,10 @@ Weights are found, in this order:
      `python -m canobsia weights --out <dir>` on a computer with internet;
   3. the Hugging Face Hub, through timm (downloaded once, then read from the cache), for public weights.
 Backbones with `hub=False` (PlantNet) only exist as local files.
+
+Some local backbones are not timm models: their architecture is defined in a Python file given with their
+weights (`timm_module`). That file is looked for next to the weights file, then in weights_dir; importing it
+registers the model in timm.
 """
 import dataclasses
 import hashlib
@@ -22,6 +26,9 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 # DINOv3 satellite (SAT-493M) models were trained on Maxar RGB with their own statistics (timm pretrained_cfg)
 SAT493M_MEAN = (0.430, 0.411, 0.296)
 SAT493M_STD = (0.213, 0.156, 0.143)
+# Pl@ntNet DINOv3 ViT-L/16 (unpublished foundation model): statistics of its pretrained_cfg
+PLANTNET_D3_MEAN = (0.442, 0.469, 0.326)
+PLANTNET_D3_STD = (0.235, 0.221, 0.232)
 
 
 @dataclass(frozen=True)
@@ -35,6 +42,7 @@ class BackboneSpec:
     std: tuple = IMAGENET_STD
     hub: bool = True     # pretrained weights available from the Hugging Face Hub through timm
     description: str = ""
+    timm_module: str = ""  # Python file that defines (and registers in timm) a model that timm does not have
 
     @property
     def stride(self):
@@ -79,6 +87,15 @@ BACKBONES = {
     "dinov3_vitl16_sat": BackboneSpec("vit_large_patch16_dinov3.sat493m", 16, 512, 1024, _LIC3,
                                       SAT493M_MEAN, SAT493M_STD,
                                       description=_D3S + ", ViT-L/16, 300 M parameters."),
+    # Pl@ntNet: early version of their coming foundation model, DINOv3 ViT-L/16 (4 registers, RoPE) trained on
+    # plant photos; not published. Files from Pl@ntNet: plantnet_dinov3_290m_timm.pth (weights) and
+    # plantnet_dinov3_models.py (architecture), kept together in one folder. Internal use only.
+    "dinov3_vitl16_plantnet": BackboneSpec(
+        "plantnet_dinov3_vit_large_patch16_290m", 16, 512, 1024, "Pl@ntNet, unpublished: internal use only",
+        PLANTNET_D3_MEAN, PLANTNET_D3_STD, hub=False, timm_module="plantnet_dinov3_models.py",
+        description="Pl@ntNet foundation model (early version), DINOv3 ViT-L/16 trained on plant photos, "
+                    "about 300 M parameters. Local weights only (weights=), with plantnet_dinov3_models.py "
+                    "in the same folder."),
 }
 
 
@@ -141,6 +158,54 @@ def _read_state(path):
     return {k: v for k, v in state.items() if not k.startswith("head.")}, key
 
 
+def _drop_unknown_kwargs(mod):
+    """
+    Recent timm versions call attention modules with keyword arguments (e.g. is_causal) that the forward of a
+    model file written for an older timm does not accept: those arguments are dropped (left at their default).
+    """
+    import functools
+    import inspect
+    import torch
+    for obj in vars(mod).values():
+        if not (inspect.isclass(obj) and issubclass(obj, torch.nn.Module) and obj.__module__ == mod.__name__):
+            continue
+        fwd = obj.__dict__.get("forward")
+        if fwd is None:
+            continue
+        params = inspect.signature(fwd).parameters
+        if any(p.kind == p.VAR_KEYWORD for p in params.values()):
+            continue
+
+        def make(f, names):
+            @functools.wraps(f)
+            def forward(self, *args, **kwargs):
+                return f(self, *args, **{k: v for k, v in kwargs.items() if k in names})
+            return forward
+        obj.forward = make(fwd, set(params))
+
+
+def _import_module(s, weights, weights_dir=None):
+    """Import the Python file that defines the architecture of `s` (registers it in timm)."""
+    import importlib.util
+    import sys
+    places = [os.path.dirname(os.path.abspath(weights))] if weights else []
+    if _weights_dir(weights_dir):
+        places.append(_weights_dir(weights_dir))
+    for d in places:
+        f = os.path.join(d, s.timm_module)
+        if os.path.exists(f):
+            name = os.path.splitext(s.timm_module)[0]
+            if name not in sys.modules:
+                spec_ = importlib.util.spec_from_file_location(name, f)
+                mod = importlib.util.module_from_spec(spec_)
+                sys.modules[name] = mod
+                spec_.loader.exec_module(mod)
+                _drop_unknown_kwargs(mod)
+            return f
+    raise ValueError(f"{s.timm_module} not found next to the weights ({', '.join(places) or 'no weights given'}): "
+                     f"put the architecture file sent with the weights in the same folder")
+
+
 def _hub(env):
     os.environ.setdefault("HF_HUB_VERBOSITY", "error")
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -170,6 +235,7 @@ def load(name, weights=None, device="cpu", tile_size=None, weights_dir=None):
     if weights is None and not s.hub:
         raise ValueError(f"backbone {name!r} has no public weights: give the file of its weights (weights=). "
                          f"{s.description}")
+    module_file = _import_module(s, weights, weights_dir) if s.timm_module else None
     model = timm.create_model(s.timm_name, pretrained=weights is None, img_size=s.tile_size, num_classes=0)
     if weights is not None:
         state, key = _read_state(weights)
@@ -186,6 +252,8 @@ def load(name, weights=None, device="cpu", tile_size=None, weights_dir=None):
             raise ValueError(f"weights {weights} do not match {s.timm_name}: missing {missing[:5]}, "
                              f"unexpected {unexpected[:5]}")
         source = {"source": "file", "file": os.path.abspath(weights), "checkpoint_key": key}
+        if module_file:
+            source["module_file"] = os.path.abspath(module_file)
     else:
         cfg = getattr(model, "pretrained_cfg", {}) or {}
         source = {"source": "hub", "hf_hub_id": cfg.get("hf_hub_id"), "tag": cfg.get("tag")}
