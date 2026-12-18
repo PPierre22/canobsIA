@@ -79,6 +79,10 @@ cia_download_weights <- function(backbones = "dinov2_vits14", out_dir) {
 #' @param pattern optional regular expression that the names of the mosaics must match.
 #' @param shard `"i/n"`: this call only takes the mosaics i, i + n, i + 2n, ... (first is 0), for parallel jobs.
 #' @param overwrite logical. Recomputes the mosaics already done.
+#' @param extra other sets of points read from the same feature maps (no second computation), each written in its
+#'   own folder with the same layout: a list of lists `list(crowns = file, out_dir = dir, id_col = ..., keep_cols =
+#'   c(...), dates = c("2023-01-05", ...))`. `dates` (optional) limits the set to the mosaics of these dates. A
+#'   mosaic already done for `crowns` but not for an extra set is computed again for that set only.
 #' @return A data.frame: backbone, mosaic, date, status ("done", "exists", "error"), seconds, n_crowns (number of
 #'   distinct `id_col` written: points or crowns), n_cells (rows written), parquet_mb, output, error.
 #' @examples
@@ -94,7 +98,7 @@ cia_extract <- function(mosaics, crowns, out_dir, backbones = "dinov2_vits14", i
                         weights = NULL, weights_dir = NULL, stride = NULL, tile_size = NULL, resolution = NULL,
                         precision = c("auto", "fp32", "fp16", "bf16"), dtype = c("int16", "float32"),
                         batch_size = 8, device = "auto", keep_features = FALSE, pattern = NULL, shard = NULL,
-                        overwrite = FALSE, min_dist_edge = 0) {
+                        overwrite = FALSE, min_dist_edge = 0, extra = NULL) {
    precision <- match.arg(precision); dtype <- match.arg(dtype)
    mosaics <- normalizePath(mosaics, winslash = "/", mustWork = TRUE)
    crowns <- normalizePath(crowns, winslash = "/", mustWork = TRUE)
@@ -104,15 +108,26 @@ cia_extract <- function(mosaics, crowns, out_dir, backbones = "dinov2_vits14", i
    else if (!is.null(weights)) weights <- normalizePath(weights, winslash = "/", mustWork = TRUE)
    if (!is.null(weights_dir)) weights_dir <- normalizePath(weights_dir, winslash = "/", mustWork = TRUE)
    int <- function(x) if (is.null(x)) NULL else as.integer(x)
+   if (!is.null(extra)) {
+     if (!is.null(extra$crowns)) extra <- list(extra)          # a single set given without list()
+     extra <- lapply(extra, function(e) {
+       e$crowns <- normalizePath(e$crowns, winslash = "/", mustWork = TRUE)
+       dir.create(e$out_dir, recursive = TRUE, showWarnings = FALSE)
+       e$out_dir <- normalizePath(e$out_dir, winslash = "/")
+       if (!is.null(e$keep_cols)) e$keep_cols <- I(e$keep_cols)
+       if (!is.null(e$dates)) e$dates <- I(as.character(e$dates))
+       e
+     })
+   }
    res <- .cia_call("extract", "run", mosaics = I(mosaics), crowns = crowns, out_dir = out_dir,
                     backbones = I(backbones), id_col = id_col, layer = layer, weights = weights,
                     keep_cols = if (is.null(keep_cols)) NULL else I(keep_cols), cache_dir = cache_dir,
                     weights_dir = weights_dir, stride = int(stride), tile_size = int(tile_size),
                     resolution = resolution, precision = precision, dtype = dtype, batch_size = int(batch_size),
                     device = device, keep_features = keep_features, pattern = pattern, shard = shard,
-                    overwrite = overwrite, min_dist_edge = min_dist_edge)
+                    overwrite = overwrite, min_dist_edge = min_dist_edge, extra = extra)
    df <- .rows_df(res, c("backbone", "mosaic", "date", "status", "seconds", "n_crowns", "n_cells", "parquet_mb",
-                         "output", "error"))
+                         "output", "error", "point_set"))
    n_err <- sum(df$status == "error")
    if (n_err) warning(n_err, " mosaic(s) failed: see the column `error` and log.txt.", call. = FALSE)
    df

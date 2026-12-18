@@ -296,13 +296,26 @@ def _shard(found, shard):
     return [m for k, m in enumerate(found) if k % n == i]
 
 
+def _done(status_file, pq_file):
+    if not (os.path.exists(status_file) and os.path.exists(pq_file)):
+        return False
+    with open(status_file, encoding="utf-8") as f:
+        return json.load(f).get("status") == "done"
+
+
 def run(mosaics, crowns, out_dir, backbones=("dinov2_vits14",), layer=None, id_col=None, keep_cols=None,
         weights=None, weights_dir=None, device="auto", stride=None, tile_size=None, resolution=None,
         resampling=None, precision="auto", dtype="int16", batch_size=8, keep_features=False, pattern=None,
-        shard=None, overwrite=False, sigma_frac=0.5, min_valid=0.5, min_dist_edge=0.0, cache_dir=None):
+        shard=None, overwrite=False, sigma_frac=0.5, min_valid=0.5, min_dist_edge=0.0, cache_dir=None, extra=None):
     """
     Features of the points (or of the cells of the polygons) of `crowns` (GeoPackage / shapefile) for every
     orthomosaic of `mosaics` (files and/or folders) and every backbone of `backbones`. See the module docstring.
+
+    extra: other sets of points taken from the same feature maps (no second computation), each written in its own
+        out_dir with the same layout. A list of dicts {"crowns": file, "out_dir": dir, "id_col": ..., "keep_cols":
+        [...], "layer": ..., "dates": [...]}; "dates" (YYYY-MM-DD or YYYYMMDD), if given, limits the set to the
+        mosaics of these dates. A mosaic already done for `crowns` but not for an extra set is computed again for
+        that set only.
 
     id_col: column identifying the points / polygons (unique); keep_cols: other columns copied to the output.
     weights: None, a file (one backbone), or a dict {backbone: file}.
@@ -336,6 +349,20 @@ def run(mosaics, crowns, out_dir, backbones=("dinov2_vits14",), layer=None, id_c
     g = read_crowns(crowns, layer=layer, id_col=id_col, keep_cols=keep_cols)
     crowns_sha = sha256_file(crowns)
     vers = provenance.versions()
+    extras = []
+    for k, e in enumerate(extra or []):
+        if not e.get("crowns") or not e.get("out_dir"):
+            raise ValueError("every extra set needs 'crowns' and 'out_dir'")
+        if os.path.abspath(e["out_dir"]) == os.path.abspath(out_dir):
+            raise ValueError("an extra set needs its own out_dir")
+        kc = e.get("keep_cols")
+        ge = read_crowns(e["crowns"], layer=e.get("layer"), id_col=e.get("id_col"),
+                         keep_cols=[kc] if isinstance(kc, str) else kc)
+        dates = e.get("dates")
+        dates = None if dates is None else {str(d).replace("-", "")[:8] for d in
+                                            ([dates] if isinstance(dates, str) else dates)}
+        extras.append({"g": ge, "crowns": e["crowns"], "out_dir": e["out_dir"], "layer": e.get("layer"),
+                       "sha": sha256_file(e["crowns"]), "dates": dates, "name": f"extra{k + 1}"})
 
     # 1. every backbone: model, parameters frozen in run.json, log ---------------------------------------------
     runs = {}
@@ -378,6 +405,27 @@ def run(mosaics, crowns, out_dir, backbones=("dinov2_vits14",), layer=None, id_c
             log(f"parameters: tile {spec.tile_size}, stride {st}, resolution {resolution or 'native'}, "
                 f"{precision}, {dtype}, weights {wsrc['sha256'][:12]}")
             runs[bb].update(model=model, spec=spec, stride=st, params=params, meta=dict(params, versions=vers))
+            runs[bb]["extras"] = []
+            for e in extras:
+                edir = os.path.join(e["out_dir"], bb)
+                for sub in ("status", "crowns"):
+                    os.makedirs(os.path.join(edir, sub), exist_ok=True)
+                ep = dict(params, crowns=os.path.abspath(e["crowns"]), crowns_sha256=e["sha"], crowns_layer=e["layer"],
+                          id_col=e["g"].attrs["id_col"], keep_cols=e["g"].attrs["keep_cols"], n_crowns=len(e["g"]),
+                          crowns_crs=str(e["g"].crs), main_out_dir=os.path.abspath(out_dir),
+                          dates=sorted(e["dates"]) if e["dates"] else None)
+                erun = os.path.join(edir, "run.json")
+                if os.path.exists(erun):
+                    with open(erun, encoding="utf-8") as f:
+                        old = json.load(f)["params"]
+                    diff = {k: (old.get(k), ep.get(k)) for k in _FROZEN if old.get(k) != ep.get(k)}
+                    if diff:
+                        raise ValueError(f"{erun}: this run was started with other parameters, its data would not "
+                                         f"be comparable. Differences (before, now): {diff}. Use another out_dir.")
+                else:
+                    _atomic_json(erun, {"params": ep, "created": _dt.datetime.now().isoformat(timespec="seconds"),
+                                        "host": socket.gethostname(), "versions": vers})
+                runs[bb]["extras"].append(dict(e, dir=edir, meta=dict(ep, versions=vers)))
 
         def log_all(msg):
             for k, r_ in enumerate(runs.values()):
@@ -388,19 +436,26 @@ def run(mosaics, crowns, out_dir, backbones=("dinov2_vits14",), layer=None, id_c
         for i, m in enumerate(found, 1):
             stem = os.path.splitext(os.path.basename(m["path"]))[0]
             todo = []
+            mdate = str(m["date"] or "").replace("-", "")[:8]
             for bb, R in runs.items():
                 pq_file = os.path.join(R["dir"], "crowns", stem + ".parquet")
                 status_file = os.path.join(R["dir"], "status", stem + ".json")
-                done = False
-                if not overwrite and os.path.exists(status_file) and os.path.exists(pq_file):
-                    with open(status_file, encoding="utf-8") as f:
-                        done = json.load(f).get("status") == "done"
-                if done:
+                main_todo = overwrite or not _done(status_file, pq_file)
+                ex_todo = []
+                for e in R["extras"]:
+                    if e["dates"] is not None and mdate not in e["dates"]:
+                        continue
+                    e_pq = os.path.join(e["dir"], "crowns", stem + ".parquet")
+                    e_st = os.path.join(e["dir"], "status", stem + ".json")
+                    if overwrite or not _done(e_st, e_pq):
+                        ex_todo.append((e, e_pq, e_st))
+                if not main_todo:
                     results.append({"backbone": bb, "mosaic": m["path"], "date": m["date"],
                                     "output": pq_file.replace("\\", "/"), "status": "exists"})
-                    R["log"](f"{i}/{len(found)} {stem}: done before, skipped")
-                else:
-                    todo.append((bb, pq_file, status_file))
+                    if not ex_todo:
+                        R["log"](f"{i}/{len(found)} {stem}: done before, skipped")
+                if main_todo or ex_todo:
+                    todo.append((bb, pq_file if main_todo else None, status_file, ex_todo))
             if not todo:
                 continue
             local, t_copy = m["path"], None
@@ -420,52 +475,76 @@ def run(mosaics, crowns, out_dir, backbones=("dinov2_vits14",), layer=None, id_c
                     local = None
                     err = f"copy to cache_dir failed: {type(e).__name__}: {e}"
             try:
-                for bb, pq_file, status_file in todo:
+                for bb, pq_file, status_file, ex_todo in todo:
                     R = runs[bb]
-                    R["log"](f"{i}/{len(found)} {stem}")
-                    r = {"backbone": bb, "mosaic": m["path"], "date": m["date"],
-                         "output": pq_file.replace("\\", "/")}
+                    R["log"](f"{i}/{len(found)} {stem}" + ("" if pq_file else " (extra point sets only)"))
+                    outs = []     # (kind, parquet, status file, sink, result dict)
                     t0 = time.time()
-                    part = pq_file + ".part"
-                    feat = os.path.join(R["dir"], "features", stem + "_feat_v2.tif") if keep_features else None
+                    feat = (os.path.join(R["dir"], "features", stem + "_feat_v2.tif")
+                            if keep_features and pq_file else None)
                     try:
                         if local is None:
                             raise OSError(err)
-                        sink = CrownSink(g, part, m["date"], stem, dtype=dtype,
-                                         metadata=dict(R["meta"], mosaic=m["path"], date=m["date"], source_tags=tags),
-                                         min_dist_edge=min_dist_edge)
+                        if pq_file:
+                            sink = CrownSink(g, pq_file + ".part", m["date"], stem, dtype=dtype,
+                                             metadata=dict(R["meta"], mosaic=m["path"], date=m["date"],
+                                                           source_tags=tags),
+                                             min_dist_edge=min_dist_edge)
+                            outs.append(("main", pq_file, status_file, sink))
+                        for e, e_pq, e_st in ex_todo:
+                            sink = CrownSink(e["g"], e_pq + ".part", m["date"], stem, dtype=dtype,
+                                             metadata=dict(e["meta"], mosaic=m["path"], date=m["date"],
+                                                           source_tags=tags))
+                            outs.append((e["name"], e_pq, e_st, sink))
                         stats = {}
                         v2.compute(local, feat, R["model"], R["spec"], device=dev, stride=R["stride"],
                                    batch_size=batch_size, dtype=dtype, backbone_name=bb, precision=precision,
-                                   stats=stats, resolution=resolution, resampling=resampling, sinks=[sink],
-                                   sigma_frac=sigma_frac, min_valid=min_valid)
-                        os.replace(part, pq_file)
+                                   stats=stats, resolution=resolution, resampling=resampling,
+                                   sinks=[o[3] for o in outs], sigma_frac=sigma_frac, min_valid=min_valid)
+                        sec = round(time.time() - t0, 1)
+                        for kind, pqf, stf, sink in outs:
+                            os.replace(pqf + ".part", pqf)
+                            r = {"backbone": bb, "mosaic": m["path"], "date": m["date"],
+                                 "output": pqf.replace("\\", "/"), "status": "done", "seconds": sec,
+                                 "n_cells": sink.n_cells, "n_crowns": sink.n_crowns,
+                                 "n_crowns_in_mosaic": sink.n_crowns_in,
+                                 "parquet_mb": round(os.path.getsize(pqf) / 2 ** 20, 1), "copy_s": t_copy,
+                                 "stats": stats, "point_set": kind}
+                            R["log"](f"  done in {sec} s ({kind}): {sink.n_crowns} ids, {sink.n_cells} cells, "
+                                     f"{r['parquet_mb']} MB")
+                            _atomic_json(stf, dict(r, host=socket.gethostname(), device=dev, batch_size=batch_size,
+                                                   finished=_dt.datetime.now().isoformat(timespec="seconds"),
+                                                   source=info, source_tags=tags, versions=vers))
+                            results.append(r)
                         if feat:
                             provenance.stamp(feat, "FEATURES", {k: R["params"][k] for k in _FROZEN
                                                                 if k in R["params"]}
                                              | {"source": m["path"], "versions": vers}, inherit_from=local)
-                        r.update(status="done", seconds=round(time.time() - t0, 1), n_cells=sink.n_cells,
-                                 n_crowns=sink.n_crowns, n_crowns_in_mosaic=sink.n_crowns_in,
-                                 parquet_mb=round(os.path.getsize(pq_file) / 2 ** 20, 1), copy_s=t_copy,
-                                 stats=stats)
-                        R["log"](f"  done in {r['seconds']} s: {sink.n_crowns} ids, {sink.n_cells} cells, "
-                                 f"{r['parquet_mb']} MB")
                     except Exception as e:  # noqa: BLE001 - one bad mosaic does not stop the series
-                        r.update(status="error", seconds=round(time.time() - t0, 1),
-                                 error=f"{type(e).__name__}: {e}")
-                        R["log"](f"  error: {r['error']}")
-                        for p_ in (part, feat):
-                            if p_ and os.path.exists(p_):
-                                os.remove(p_)
-                    _atomic_json(status_file, dict(r, host=socket.gethostname(), device=dev, batch_size=batch_size,
+                        error = f"{type(e).__name__}: {e}"
+                        sec = round(time.time() - t0, 1)
+                        R["log"](f"  error: {error}")
+                        files = ([(pq_file, status_file, "main")] if pq_file else []) + \
+                                [(e_pq, e_st, ex["name"]) for ex, e_pq, e_st in ex_todo]
+                        for pqf, stf, kind in files:
+                            for p_ in (pqf + ".part",):
+                                if os.path.exists(p_):
+                                    os.remove(p_)
+                            r = {"backbone": bb, "mosaic": m["path"], "date": m["date"],
+                                 "output": pqf.replace("\\", "/"), "status": "error", "seconds": sec,
+                                 "error": error, "point_set": kind}
+                            _atomic_json(stf, dict(r, host=socket.gethostname(), device=dev, batch_size=batch_size,
                                                    finished=_dt.datetime.now().isoformat(timespec="seconds"),
                                                    source=info, source_tags=tags, versions=vers))
-                    results.append(r)
+                            results.append(r)
+                        if feat and os.path.exists(feat):
+                            os.remove(feat)
             finally:
                 if cache_dir and local and os.path.exists(local):
                     os.remove(local)
         for bb, R in runs.items():
-            n = {s_: sum(1 for x in results if x["backbone"] == bb and x["status"] == s_)
+            n = {s_: sum(1 for x in results if x["backbone"] == bb and x["status"] == s_
+                         and x.get("point_set", "main") == "main")
                  for s_ in ("done", "exists", "error")}
             R["log"](f"end: {n['done']} done, {n['exists']} done before, {n['error']} error(s)")
         return results
