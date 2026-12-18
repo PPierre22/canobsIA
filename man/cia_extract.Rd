@@ -26,7 +26,8 @@ cia_extract(
   pattern = NULL,
   shard = NULL,
   overwrite = FALSE,
-  min_dist_edge = 0
+  min_dist_edge = 0,
+  extra = NULL
 )
 }
 \arguments{
@@ -63,6 +64,11 @@ reads the mosaics where they are.}
 \item{shard}{\code{"i/n"}: this call only takes the mosaics i, i + n, i + 2n, ... (first is 0), for parallel jobs.}
 
 \item{overwrite}{logical. Recomputes the mosaics already done.}
+
+\item{extra}{other sets of points read from the same feature maps (no second computation), each written in its
+own folder with the same layout: a list of lists \code{list(crowns = file, out_dir = dir, id_col = ..., keep_cols = c(...), dates = c("2023-01-05", ...))}.
+\code{dates} (optional) limits the set to the mosaics of these dates. A mosaic already done for \code{crowns} but not
+for an extra set is computed again for that set only.}
 
 \item{min_dist_edge}{only the cells at least this far (m) from the edge of their crown are written: less data,
 but the inner buffer can no longer be made smaller afterwards. Default 0: every cell (the buffer is then chosen
