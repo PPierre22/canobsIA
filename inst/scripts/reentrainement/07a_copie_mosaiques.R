@@ -5,6 +5,10 @@
 #
 #   Auteur : PPierre22
 #
+#   NOTE (22/12) : la copie a été faite à la main dans D:/IA_train/RGB_mosaics
+#   (bouamir/, mbalmayo/). Ce script n'est plus à lancer ; la liste ordonnée
+#   mosaiques_a_traiter.csv est maintenant écrite par 07_parametres.R.
+#
 #   À lancer sur le réseau CIRAD, dans une session R à part (elle tourne pendant
 #   que 07b_extraction.R calcule les features sur les mosaïques déjà copiées).
 #

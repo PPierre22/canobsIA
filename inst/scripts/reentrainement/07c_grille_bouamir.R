@@ -13,7 +13,7 @@
 #   carte de features de la mosaïque n'est calculée qu'une fois.
 #
 #   Le script a deux parties :
-#     A. préparation (à faire une fois, avant 07b) :
+#     A. préparation (déjà faite ; refaite seulement si refaire_A <- TRUE) :
 #          - points_grille_Bouamir.gpkg : les 1 230 positions uniques (id, id_pt) ;
 #          - labels_grille_Bouamir.csv : un label par point et par date ;
 #     B. compilation (après 07b) : un tableau par modèle,
@@ -30,57 +30,67 @@ library(sf)
 library(dplyr)
 library(arrow)
 
-# ── 0. Chemins à adapter ─────────────────────────────────────────────────────
+# ── 0. Chemins : 07_parametres.R (dir_grille, dir_feat_grille, dir_res_grille sur D:) ──
 
-dir_gpkg   <- "C:/R_projects/canobsIA_tmp/pts_grid_labels"   # un gpkg par date (YYYYMMDD_pts_grid_labels.gpkg)
-dir_grille <- "D:/IA_train/grille_Bouamir"                   # points et labels préparés (partie A)
-dir_feat_grille <- "E:/features_grille"                      # features : Bouamir/<modèle>/crowns/*.parquet (07b)
-dir_res    <- "D:/IA_train/grille_Bouamir"                   # tableaux compilés (partie B)
-
-if (exists("cia_paths")) for (nm in names(cia_paths)) assign(nm, cia_paths[[nm]])
+ici <- tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) getwd())
+source(file.path(ici, "07_parametres.R"), encoding = "UTF-8")
+dir_res <- dir_res_grille
 dir.create(dir_grille, recursive = TRUE, showWarnings = FALSE)
+
+# La partie A a déjà été faite : ses 3 fichiers sont copiés sur D: s'ils n'y sont
+# pas encore. Mettre TRUE pour la refaire depuis les gpkg d'origine (dir_gpkg_grille).
+refaire_A <- FALSE
+if (!preparer_grille()) refaire_A <- TRUE
 
 # ── A. Préparation : points uniques et labels par date ───────────────────────
 
-fichiers <- list.files(dir_gpkg, pattern = "_pts_grid_labels\\.gpkg$", full.names = TRUE)
-cat(length(fichiers), "fichiers de points labellisés\n")
+if (refaire_A) {
+  fichiers <- list.files(dir_gpkg_grille, pattern = "_pts_grid_labels\\.gpkg$", full.names = TRUE)
+  cat(length(fichiers), "fichiers de points labellisés\n")
 
-lab <- bind_rows(lapply(fichiers, function(f) {
-  g <- st_read(f, quiet = TRUE)
-  g$x_pt <- st_coordinates(g)[, 1]; g$y_pt <- st_coordinates(g)[, 2]
-  g$crs <- st_crs(g)$epsg
-  st_drop_geometry(g)
-}))
-stopifnot(all(lab$crs == 32633), all(lab$labels %in% c("L", "D", "F")))
+  lab <- bind_rows(lapply(fichiers, function(f) {
+    g <- st_read(f, quiet = TRUE)
+    g$x_pt <- st_coordinates(g)[, 1]; g$y_pt <- st_coordinates(g)[, 2]
+    g$crs <- st_crs(g)$epsg
+    st_drop_geometry(g)
+  }))
+  stopifnot(all(lab$crs == 32633), all(lab$labels %in% c("L", "D", "F")))
 
-# Identifiant unique du point : id de l'arbre x 100 + id_pt (id_pt < 100)
-stopifnot(max(lab$id_pt) < 100)
-lab$pt_uid <- lab$id * 100L + lab$id_pt
+  # Identifiant unique du point : id de l'arbre x 100 + id_pt (id_pt < 100)
+  stopifnot(max(lab$id_pt) < 100)
+  lab$pt_uid <- lab$id * 100L + lab$id_pt
 
-# Contrôle : un point garde la même position à toutes les dates
-pos <- lab %>% group_by(pt_uid) %>%
-  summarise(n_pos = n_distinct(round(x_pt, 2), round(y_pt, 2)), x_pt = first(x_pt), y_pt = first(y_pt),
-            id = first(id), id_pt = first(id_pt), .groups = "drop")
-stopifnot(all(pos$n_pos == 1))
-stopifnot(!anyDuplicated(paste(lab$pt_uid, lab$date)))
+  # Contrôle : un point garde la même position à toutes les dates
+  pos <- lab %>% group_by(pt_uid) %>%
+    summarise(n_pos = n_distinct(round(x_pt, 2), round(y_pt, 2)), x_pt = first(x_pt), y_pt = first(y_pt),
+              id = first(id), id_pt = first(id_pt), .groups = "drop")
+  stopifnot(all(pos$n_pos == 1))
+  stopifnot(!anyDuplicated(paste(lab$pt_uid, lab$date)))
 
-# Points uniques (UTM 33N), avec lon / lat (WGS84)
-pts <- st_as_sf(pos, coords = c("x_pt", "y_pt"), crs = 32633, remove = FALSE)
-ll <- st_coordinates(st_transform(pts, 4326))
-pts$lon <- ll[, 1]; pts$lat <- ll[, 2]
-pts <- pts %>% select(pt_uid, id, id_pt, x_pt, y_pt, lon, lat)
-st_write(pts, file.path(dir_grille, "points_grille_Bouamir.gpkg"), delete_dsn = TRUE, quiet = TRUE)
+  # Points uniques (UTM 33N), avec lon / lat (WGS84)
+  pts <- st_as_sf(pos, coords = c("x_pt", "y_pt"), crs = 32633, remove = FALSE)
+  ll <- st_coordinates(st_transform(pts, 4326))
+  pts$lon <- ll[, 1]; pts$lat <- ll[, 2]
+  pts <- pts %>% select(pt_uid, id, id_pt, x_pt, y_pt, lon, lat)
+  st_write(pts, file.path(dir_grille, "points_grille_Bouamir.gpkg"), delete_dsn = TRUE, quiet = TRUE)
 
-labels <- lab %>%
-  transmute(pt_uid, id, id_pt, date = as.character(as.Date(as.character(date), "%Y%m%d")), label = labels)
-write.csv(labels, file.path(dir_grille, "labels_grille_Bouamir.csv"), row.names = FALSE)
+  labels <- lab %>%
+    transmute(pt_uid, id, id_pt, date = as.character(as.Date(as.character(date), "%Y%m%d")), label = labels)
+  write.csv(labels, file.path(dir_grille, "labels_grille_Bouamir.csv"), row.names = FALSE)
 
-cat(nrow(pts), "points uniques dans", n_distinct(pts$id), "arbres ;", nrow(labels), "labels sur",
-    n_distinct(labels$date), "dates\n")
-print(table(labels$label))
-# Les dates à passer à 07b (argument `extra`) :
-dates_grille <- sort(unique(labels$date))
-writeLines(dates_grille, file.path(dir_grille, "dates_grille_Bouamir.txt"))
+  cat(nrow(pts), "points uniques dans", n_distinct(pts$id), "arbres ;", nrow(labels), "labels sur",
+      n_distinct(labels$date), "dates\n")
+  print(table(labels$label))
+  # Les dates à passer à 07b (argument `extra`) :
+  dates_grille <- sort(unique(labels$date))
+  writeLines(dates_grille, file.path(dir_grille, "dates_grille_Bouamir.txt"))
+} else {
+  # Fichiers déjà préparés
+  pts <- st_read(file.path(dir_grille, "points_grille_Bouamir.gpkg"), quiet = TRUE)
+  labels <- read.csv(file.path(dir_grille, "labels_grille_Bouamir.csv"), stringsAsFactors = FALSE)
+  dates_grille <- readLines(file.path(dir_grille, "dates_grille_Bouamir.txt"))
+  cat("Grille déjà préparée :", nrow(pts), "points,", nrow(labels), "labels,", length(dates_grille), "dates\n")
+}
 
 # ── B. Compilation, après 07b : un tableau par modèle ────────────────────────
 
@@ -105,5 +115,5 @@ compiler_grille <- function(modele) {
   invisible(d)
 }
 
-modeles <- c("dinov2_vits14", "dinov2_vits14_reg4", "dinov3_vits16", "dinov3_vitl16_plantnet")
-if (dir.exists(dir_feat_grille)) for (m in modeles) compiler_grille(m)
+# modèles de 07_parametres.R (Pl@ntNet compilé aussi s'il a été extrait)
+if (dir.exists(dir_feat_grille)) for (m in union(modeles, "dinov3_vitl16_plantnet")) compiler_grille(m)
