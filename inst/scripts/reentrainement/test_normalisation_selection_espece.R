@@ -1,7 +1,7 @@
 ## Tests post-extraction sur le pilote (DINOv3) : normalisation, sélection de variables, effet espèce
 ## Auteur : PPierre22
 suppressMessages({library(arrow); library(dplyr); library(glmnet); library(pROC); library(lme4)})
-src <- readLines("/home/claude/reentrainement/06_modele.R")
+src <- readLines("06_modele.R")   # même dossier que ce script
 eval(parse(text = src[1:(grep("^resultats <- list\\(\\)", src) - 1)]))
 out <- "test_post_extraction"; dir.create(out, showWarnings = FALSE)
 

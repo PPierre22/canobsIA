@@ -7,7 +7,7 @@
 ## Validation spatiale par blocs : les couronnes testées ne sont jamais vues à l'entraînement,
 ## seule leur espèce peut l'être.
 suppressMessages({library(arrow); library(dplyr); library(glmnet); library(pROC)})
-src <- readLines("/home/claude/reentrainement/06_modele.R")
+src <- readLines("06_modele.R")   # même dossier que ce script
 eval(parse(text = src[1:(grep("^resultats <- list\\(\\)", src) - 1)]))
 out <- "test_post_extraction"; dir.create(out, showWarnings = FALSE)
 
