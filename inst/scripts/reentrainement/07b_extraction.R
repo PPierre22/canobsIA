@@ -34,7 +34,8 @@
 #
 #   POUR REPRENDRE :
 #     1. Brancher le secteur et le disque (il doit redevenir D:).
-#     2. Ouvrir RStudio dans le dossier des scripts et relancer :
+#     2. Ouvrir RStudio et relancer :
+#            setwd("C:/R_projects/canobsIA_trainData")
 #            source("07b_extraction.R")
 #        Le script saute tout ce qui est fini et repart de la mosaïque en cours.
 #        Rien d'autre à faire : pas de fichier à effacer, pas de réglage.
@@ -69,7 +70,13 @@
 library(canobsIA)
 
 # Chemins et réglages communs (même dossier que ce script)
-ici <- tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) getwd())
+# Dossier des scripts : celui du script lancé par source(), celui du script ouvert
+# dans RStudio (lancement ligne par ligne), le dossier de travail, ou le dossier habituel
+ici <- c(tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) NULL),
+         tryCatch(dirname(rstudioapi::getSourceEditorContext()$path), error = function(e) NULL),
+         getwd(), "C:/R_projects/canobsIA_trainData")
+ici <- ici[nzchar(ici) & file.exists(file.path(ici, "07_parametres.R"))][1]
+if (is.na(ici)) stop("07_parametres.R introuvable : faire setwd(\"<dossier des scripts>\") puis relancer.", call. = FALSE)
 source(file.path(ici, "07_parametres.R"), encoding = "UTF-8")
 
 # ── 1. Petites fonctions ─────────────────────────────────────────────────────

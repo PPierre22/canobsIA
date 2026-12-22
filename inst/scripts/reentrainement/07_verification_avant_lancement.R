@@ -20,7 +20,13 @@
 
 library(canobsIA)
 
-ici <- tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) getwd())
+# Dossier des scripts : celui du script lancé par source(), celui du script ouvert
+# dans RStudio (lancement ligne par ligne), le dossier de travail, ou le dossier habituel
+ici <- c(tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) NULL),
+         tryCatch(dirname(rstudioapi::getSourceEditorContext()$path), error = function(e) NULL),
+         getwd(), "C:/R_projects/canobsIA_trainData")
+ici <- ici[nzchar(ici) & file.exists(file.path(ici, "07_parametres.R"))][1]
+if (is.na(ici)) stop("07_parametres.R introuvable : faire setwd(\"<dossier des scripts>\") puis relancer.", call. = FALSE)
 source(file.path(ici, "07_parametres.R"), encoding = "UTF-8")
 test_extraction <- TRUE        # étape 6 : quelques minutes
 
