@@ -344,10 +344,10 @@ for (modele in modeles_feat) {
 
   # Espèce jamais vue : M2 avec ou sans l'espèce, sur ses arbres du test spatial
   ts <- cd[cd$jeu == "test_spatial", ]
-  freq <- tapply(tr$arbre, tr$espece, function(a) length(unique(a)))
+  freq <- tapply(as.character(tr$arbre), as.character(tr$espece), function(a) length(unique(a)))
   for (e in names(freq)[freq >= min_couronnes_espece & names(freq) != "inconnue"]) {
-    z <- ts[ts$espece == e, ]
-    if (nrow(z) < 20 || !any(z$label_pur == "D")) next
+    z <- ts[as.character(ts$espece) %in% e, ]
+    if (nrow(z) < 20 || !any(z$label_pur %in% "D")) next
     m_avec <- mods[["M2_espece"]]
     m_sans <- tryCatch(ajuster_B2(formules[["M2_espece"]], droplevels(tr[tr$espece != e, ])), error = function(e) NULL)
     if (is.null(m_avec) || is.null(m_sans)) next
