@@ -96,6 +96,8 @@ ratio_L        <- 3      # entraînement du niveau A : au plus 3 points L pour 1
 min_couronnes_espece <- 15   # espèces testées « jamais vues »
 n_boot         <- 200    # bootstrap des arbres (intervalles de confiance)
 graine         <- 1
+beta_seuil     <- 1      # réglage des seuils : 1 = F1 (précision et rappel à égalité) ;
+                         # 0,5 = la précision compte deux fois plus que le rappel (moins de faux D)
 modeles_feat   <- modeles    # les 3 modèles de 07_parametres.R
 if (exists("cia_paths")) for (nm in names(cia_paths)) assign(nm, cia_paths[[nm]])
 dir.create(dir_res, showWarnings = FALSE, recursive = TRUE)
@@ -204,11 +206,13 @@ metriques <- function(obs, P, seuils) {
     LDF_exact_equil = mean(rec, na.rm = TRUE), LDF_f1_macro = mean(f1))
 }
 
-# Seuils qui maximisent le F1 des D (sur tous), puis celui des F (parmi les non-D observés)
+# Seuils qui maximisent le F-bêta des D (sur tous), puis celui des F (parmi les non-D observés)
 regler_seuils <- function(obs, P) {
   meilleur <- function(y, p) {
     cand <- unique(quantile(p, seq(0.5, 0.999, by = 0.0025), names = FALSE))
-    f1 <- sapply(cand, function(t) { pr <- p > t; 2 * sum(pr & y) / max(sum(pr) + sum(y), 1) })
+    b2 <- beta_seuil^2       # F-bêta : bêta < 1 favorise la précision, bêta > 1 le rappel
+    f1 <- sapply(cand, function(t) { pr <- p > t; tp <- sum(pr & y)
+                                     (1 + b2) * tp / max((1 + b2) * tp + b2 * (sum(y) - tp) + (sum(pr) - tp), 1) })
     cand[which.max(f1)]
   }
   nonD <- obs != "D"
