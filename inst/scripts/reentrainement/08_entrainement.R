@@ -47,9 +47,14 @@
 #        reçoit l'effet moyen (0) : c'est le cas du test spatial pour
 #        l'individu. Le test temporel dit ce qu'apporte le suivi d'un arbre
 #        déjà connu.
-#     Décision (pas de seuil réglé à la main) : D si P(D) dépasse la fréquence
-#     des D à l'entraînement ; sinon F si P(F | non-D) dépasse la fréquence des
-#     F parmi les non-D ; sinon L. Pour le ridge seul (poids équilibrés) : 0,5.
+#     Décision : D si P(D) dépasse un seuil ; sinon F si P(F | non-D) dépasse
+#     un second seuil ; sinon L. Deux règles, comparées côte à côte :
+#       - « frequence » : seuils = fréquences des D et des F à l'entraînement
+#         (0,5 pour le ridge seul, appris avec des poids équilibrés) ;
+#       - « regle_cv » : seuils qui maximisent le F1 des D puis des F sur les
+#         prédictions hors pli de l'entraînement (jamais sur le test).
+#     Les aires sous les courbes ne dépendent pas du seuil : ce sont elles qui
+#     disent si un modèle trie mieux les observations.
 #
 #   ── Autres mesures ────────────────────────────────────────────────────────
 #     - inter-site : niveau A appris sur un site, appliqué à l'autre ;
@@ -199,6 +204,18 @@ metriques <- function(obs, P, seuils) {
     LDF_exact_equil = mean(rec, na.rm = TRUE), LDF_f1_macro = mean(f1))
 }
 
+# Seuils qui maximisent le F1 des D (sur tous), puis celui des F (parmi les non-D observés)
+regler_seuils <- function(obs, P) {
+  meilleur <- function(y, p) {
+    cand <- unique(quantile(p, seq(0.5, 0.999, by = 0.0025), names = FALSE))
+    f1 <- sapply(cand, function(t) { pr <- p > t; 2 * sum(pr & y) / max(sum(pr) + sum(y), 1) })
+    cand[which.max(f1)]
+  }
+  nonD <- obs != "D"
+  c(D = meilleur(obs == "D", P[, "D"]),
+    F = meilleur(obs[nonD] == "F", P[nonD, "F"] / pmax(1 - P[nonD, "D"], 1e-12)))
+}
+
 # Bootstrap des arbres : intervalle de confiance à 95 % de chaque mesure
 avec_ic <- function(obs, P, prev, arbre) {
   est <- metriques(obs, P, prev)
@@ -297,16 +314,36 @@ for (modele in modeles_feat) {
   tr <- cd[cd$jeu == "entrainement", ]
   prev <- c(D = mean(tr$label_pur == "D"), F = mean(tr$label_pur[tr$label_pur != "D"] == "F"))   # seuils du niveau B
 
-  # Ridge seul (niveau A, comme au pilote) : décision score > 0 (poids équilibrés)
+  # Pour chaque modèle : prédictions hors pli de l'entraînement (validation croisée par blocs),
+  # seuils réglés dessus, puis tests. Deux règles de décision, côte à côte :
+  #   "frequence"  : seuil = fréquence des D (et des F parmi les non-D) à l'entraînement
+  #                  (0,5 pour le ridge seul, appris avec des poids équilibrés) ;
+  #   "regle_cv"   : seuil qui maximise le F1 des D, puis celui des F parmi les non-D,
+  #                  sur les prédictions hors pli. Le test n'intervient jamais.
   P_A <- function(z) proba3(plogis(z$sD), plogis(z$sF))
-  prevA <- c(D = 0.5, F = 0.5)                   # poids équilibrés : seuil 0,5 aux deux étages
-  res_cv[[length(res_cv) + 1]] <- data.frame(features = modele, modele_B = "A_ridge_seul",
-                                             avec_ic(tr$label_pur, P_A(tr), prevA, tr$arbre))
-  for (j in setdiff(unique(cd$jeu), "entrainement")) {
-    z <- cd[cd$jeu == j, ]
-    res_test[[length(res_test) + 1]] <- data.frame(features = modele, modele_B = "A_ridge_seul", test = j,
-                                                   avec_ic(z$label_pur, P_A(z), prevA, z$arbre))
+  prevA <- c(D = 0.5, F = 0.5)
+  noter <- function(nom, P_cv, ok, predire_test, seuil_freq) {
+    seuils <- list(frequence = seuil_freq,
+                   regle_cv = regler_seuils(tr$label_pur[ok], P_cv[ok, , drop = FALSE]))
+    seuils_B[[nom]] <<- seuils
+    for (r in names(seuils)) {
+      res_cv[[length(res_cv) + 1]] <<- data.frame(features = modele, modele_B = nom, seuil = r,
+                                                  seuil_D = seuils[[r]][["D"]], seuil_F = seuils[[r]][["F"]],
+                                                  avec_ic(tr$label_pur[ok], P_cv[ok, , drop = FALSE], seuils[[r]], tr$arbre[ok]))
+    }
+    for (j in setdiff(unique(cd$jeu), "entrainement")) {
+      z <- cd[cd$jeu == j, ]; P <- predire_test(z)
+      for (r in names(seuils))
+        res_test[[length(res_test) + 1]] <<- data.frame(features = modele, modele_B = nom, test = j, seuil = r,
+                                                        avec_ic(z$label_pur, P, seuils[[r]], z$arbre))
+      pred_test[[length(pred_test) + 1]] <<- data.frame(features = modele, modele_B = nom,
+                                                        z[, c("site", "id", "date", "espece", "jeu", "label_pur")], P)
+    }
   }
+  seuils_B <- list()
+
+  # Ridge seul (niveau A, comme au pilote) : ses scores d'entraînement sont déjà hors pli
+  noter("A_ridge_seul", P_A(tr), rep(TRUE, nrow(tr)), P_A, c(D = 0.5, F = 0.5))
 
   # Niveau B : M0 ... M4
   mods <- list()
@@ -317,30 +354,18 @@ for (modele in modeles_feat) {
     mods[[nom]] <- m
     res_eff[[length(res_eff) + 1]] <- rbind(cbind(features = modele, resume_effets(m$D, nom, "D_contre_reste")),
                                             cbind(features = modele, resume_effets(m$F, nom, "F_contre_L")))
-    for (j in setdiff(unique(cd$jeu), "entrainement")) {
-      z <- cd[cd$jeu == j, ]; P <- proba_B2(m, z)
-      res_test[[length(res_test) + 1]] <- data.frame(features = modele, modele_B = nom, test = j,
-                                                     avec_ic(z$label_pur, P, prev, z$arbre))
-      pred_test[[length(pred_test) + 1]] <- data.frame(features = modele, modele_B = nom,
-                                                       z[, c("site", "id", "date", "espece", "jeu", "label_pur")], P)
-    }
-    message(modele, " | ", nom, " : ", round(difftime(Sys.time(), t0, units = "secs")), " s")
-  }
-  saveRDS(list(fits_A = ca$fits_A, vars = ca$vars, modeles_B = mods, prev = prev, pli_test = pli_test),
-          file.path(dir_res, paste0("modeles_", modele, ".rds")))
-
-  # Validation croisée par blocs du niveau B (sur l'entraînement), pour choisir sans regarder le test
-  for (nom in names(mods)) {
-    P <- matrix(NA_real_, nrow(tr), 3, dimnames = list(NULL, c("L", "D", "F")))
+    # validation croisée par blocs du niveau B (sur l'entraînement)
+    P_cv <- matrix(NA_real_, nrow(tr), 3, dimnames = list(NULL, c("L", "D", "F")))
     for (k in sort(unique(tr$pli_spatial))) {
       a <- tr$pli_spatial == k
-      m <- tryCatch(ajuster_B2(formules[[nom]], tr[!a, ]), error = function(e) NULL)
-      if (!is.null(m)) P[a, ] <- proba_B2(m, tr[a, ])
+      mk <- tryCatch(ajuster_B2(formules[[nom]], tr[!a, ]), error = function(e) NULL)
+      if (!is.null(mk)) P_cv[a, ] <- proba_B2(mk, tr[a, ])
     }
-    ok <- complete.cases(P)
-    res_cv[[length(res_cv) + 1]] <- data.frame(features = modele, modele_B = nom,
-                                               avec_ic(tr$label_pur[ok], P[ok, , drop = FALSE], prev, tr$arbre[ok]))
+    noter(nom, P_cv, complete.cases(P_cv), function(z) proba_B2(m, z), prev)
+    message(modele, " | ", nom, " : ", round(difftime(Sys.time(), t0, units = "secs")), " s")
   }
+  saveRDS(list(fits_A = ca$fits_A, vars = ca$vars, modeles_B = mods, prev = prev, seuils = seuils_B,
+               pli_test = pli_test), file.path(dir_res, paste0("modeles_", modele, ".rds")))
 
   # Espèce jamais vue : M2 avec ou sans l'espèce, sur ses arbres du test spatial
   ts <- cd[cd$jeu == "test_spatial", ]
@@ -353,16 +378,19 @@ for (modele in modeles_feat) {
     if (is.null(m_avec) || is.null(m_sans)) next
     for (v in c("vue", "jamais_vue")) {
       P <- proba_B2(if (v == "vue") m_avec else m_sans, z)
-      met <- metriques(z$label_pur, P, prev)
-      res_esp[[length(res_esp) + 1]] <- data.frame(features = modele, espece = e, couronnes_entrainement = freq[[e]],
-                                                   espece_a_l_entrainement = v, t(met))
+      for (r in c("frequence", "regle_cv")) {
+        met <- metriques(z$label_pur, P, seuils_B[["M2_espece"]][[r]])
+        res_esp[[length(res_esp) + 1]] <- data.frame(features = modele, espece = e, couronnes_entrainement = freq[[e]],
+                                                     espece_a_l_entrainement = v, seuil = r, t(met))
+      }
     }
   }
 
   # Inter-site
   for (z in ca$intersite) {
-    res_is[[length(res_is) + 1]] <- data.frame(features = modele, appris_sur = z$appris_sur[1],
-                                               applique_a = z$site[1], t(metriques(z$label_pur, P_A(z), prevA)))
+    for (r in c("frequence", "regle_cv"))
+      res_is[[length(res_is) + 1]] <- data.frame(features = modele, appris_sur = z$appris_sur[1], applique_a = z$site[1],
+                                                 seuil = r, t(metriques(z$label_pur, P_A(z), seuils_B[["A_ridge_seul"]][[r]])))
   }
 }
 
@@ -380,12 +408,12 @@ if (length(res_is))  write.csv(bind_rows(res_is),  file.path(dir_res, "intersite
 if (length(pred_test)) write.csv(bind_rows(pred_test), file.path(dir_res, "predictions_test.csv"), row.names = FALSE)
 
 # Résumé à l'écran : les mesures principales
-principales <- c("DvR_auc", "DvR_pr_auc", "DvR_f1_D", "LDF_exact_equil", "LDF_rappel_F")
+principales <- c("DvR_pr_auc", "DvR_f1_D", "DvR_precision_D", "DvR_rappel_D", "LDF_exact_equil", "LDF_f1_macro")
 cat("\n=== Validation croisée par blocs (entraînement) : pour choisir ===\n")
-print(en_large(cv %>% filter(mesure %in% principales) %>% mutate(v = round(valeur, 3)), c("features", "modele_B")))
+print(en_large(cv %>% filter(mesure %in% principales) %>% mutate(v = round(valeur, 3)), c("features", "modele_B", "seuil")))
 cat("\n=== Tests (valeur [IC 95 %]) ===\n")
-print(en_large(test %>% filter(mesure %in% principales) %>% arrange(test, features, modele_B) %>%
-                 mutate(v = sprintf("%.3f [%.2f-%.2f]", valeur, ic_bas, ic_haut)), c("test", "features", "modele_B")))
+print(en_large(test %>% filter(mesure %in% principales) %>% arrange(test, features, modele_B, seuil) %>%
+                 mutate(v = sprintf("%.3f [%.2f-%.2f]", valeur, ic_bas, ic_haut)), c("test", "features", "modele_B", "seuil")))
 cat("\n=== Effets (niveau B) ===\n")
 print(bind_rows(res_eff) %>% mutate(across(c(AIC, variance, icc_latent), ~ round(.x, 3))) %>% as.data.frame())
 cat("\nTableaux complets dans", dir_res, "\n")
