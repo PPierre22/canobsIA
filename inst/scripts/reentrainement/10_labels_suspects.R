@@ -20,7 +20,9 @@
 #       - label L ou F, mais P(D) > seuil_nonD_faux pour les 3 modèles
 #
 #   Sorties : D:/IA_train/labels_suspects/
-#     - labels_suspects.csv : une ligne par couronne x date suspecte
+#     - labels_suspects.csv : une ligne par couronne x date suspecte, avec le
+#       label brut, la mosaïque, et deux colonnes vides (label_corrige,
+#       commentaire) à remplir lors de la vérification
 #     - une image par cas : la couronne à la date suspecte (cadre rouge) et
 #       aux dates voisines, avec le label et P(D) moyen sous chaque vignette
 #
@@ -80,7 +82,17 @@ s2$type <- if (nrow(s2)) paste0("label ", s2$label_pur, ", modeles : D") else ch
 sus <- rbind(s1[order(s1$PD_moy), ], s2[order(-s2$PD_moy), ])
 sus <- sus[, c("type", "site", "id", "espece", "date", "label_pur", "jeu", "PD_moy", "PD_min", "PD_max")]
 sus$image <- paste0(sprintf("%03d", seq_len(nrow(sus))), "_", sus$site, "_", sus$id, "_", sus$date, ".png")
-write.csv(sus, file.path(dir_out, "labels_suspects.csv"), row.names = FALSE)
+
+# Colonnes pour la vérification : label brut, mosaïque, et deux colonnes vides à remplir
+brut <- read.csv(file.path(base, "couples_couronne_date.csv"), colClasses = c(id = "character"),
+                 stringsAsFactors = FALSE)[, c("site", "id", "date", "label_raw", "fichier")]
+brut$date <- as.character(as.Date(brut$date))
+sus <- merge(sus, brut, by = c("site", "id", "date"), all.x = TRUE, sort = FALSE)
+sus <- sus[order(sus$image), c("image", "type", "site", "id", "espece", "date", "fichier", "label_raw", "label_pur",
+                               "jeu", "PD_moy", "PD_min", "PD_max")]
+sus$label_corrige <- ""      # à remplir : label après vérification (vide = label confirmé)
+sus$commentaire   <- ""
+write.csv(sus, file.path(dir_out, "labels_suspects.csv"), row.names = FALSE, na = "")
 
 cat("\n", nrow(s1), "labels D suspects (modèles : pas D),", nrow(s2), "labels L/F suspects (modèles : D)\n")
 
