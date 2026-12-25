@@ -388,7 +388,7 @@ noms_tests <- c(test_spatial = "Arbres jamais vus", test_temporel = "Année 2025
                 test_spatiotemporel = "Arbres jamais vus, en 2025")
 noms_labels <- c(L = "L", D = "D", F = "F", DL = "D-L", DF = "D-F")
 prep <- function(df) {
-  df %>% filter(grepl("^f1_", mesure), !is.na(valeur)) %>%
+  df %>% filter(mesure %in% paste0("f1_", labels5), !is.na(valeur)) %>%
     mutate(label = factor(noms_labels[sub("^f1_", "", mesure)], noms_labels),
            test = factor(noms_tests[test], noms_tests),
            version = factor(version, names(versions)), modele_B = factor(modele_B, names(formules)))
