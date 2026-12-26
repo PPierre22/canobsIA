@@ -8,7 +8,7 @@
 #   Lancer, dans RStudio, quand l'extraction (07b) est finie :
 #       setwd("C:/R_projects/canobsIA_trainData")
 #       source("15_tests_flush.R")
-#   Durée : environ 1 h 30 (DINOv3 seul, 30 régressions ridge).
+#   Durée : environ 2 h avec 1 cœur (DINOv3 seul, 30 régressions ridge).
 #
 #   But : comparer à la stratégie actuelle (moyenne des scores de 5 points par
 #   couronne) trois pistes, seules et combinées :
@@ -305,16 +305,27 @@ mt <- bind_rows(lapply(split(lab[lab$site == "Mbalmayo", ], list(lab$variante[la
   function(z) cbind(variante = z$variante[1], temperament = z$temperament[1], bind_rows(lapply(c("D", "F"), function(k) f1_tab(z, k))))))
 write.csv(mt, file.path(dir_res15, "metriques_temperaments.csv"), row.names = FALSE)
 
-# Écart de F1 à V0 : intervalle à 95 % en tirant les arbres avec remise (200 tirages)
+# Écart de F1 à V0 : intervalle à 95 % en tirant les arbres avec remise (1000 tirages).
+# On compte vrais positifs, faux positifs et faux négatifs par arbre, puis on pondère
+# chaque arbre par le nombre de fois où il est tiré (rapide, quelques secondes).
 set.seed(graine)
 arbres <- unique(lab$arbre)
-ic <- bind_rows(lapply(c("D", "F"), function(k) bind_rows(lapply(setdiff(names(variantes), "V0_actuel"), function(v) {
-  a <- lab[lab$variante == "V0_actuel", ]; b <- lab[lab$variante == v, ]
-  ia <- split(seq_len(nrow(a)), a$arbre); ib <- split(seq_len(nrow(b)), b$arbre)
-  d0 <- f1_tab(b, k)$f1 - f1_tab(a, k)$f1
-  bt <- replicate(200, { s <- sample(arbres, replace = TRUE)
-    f1_tab(b[unlist(ib[s]), ], k)$f1 - f1_tab(a[unlist(ia[s]), ], k)$f1 })
-  data.frame(label = k, variante = v, ecart_F1 = d0, ic_bas = quantile(bt, 0.025), ic_haut = quantile(bt, 0.975))
+W <- sapply(1:1000, function(i) tabulate(match(sample(arbres, replace = TRUE), arbres), length(arbres)))
+f1c <- function(tp, fp, fn) 2 * tp / (2 * tp + fp + fn)
+compte_arbre <- function(z, k) {
+  a <- data.frame(arbre = z$arbre, tp = z$label == k & z$predit == k, fp = z$label != k & z$predit == k, fn = z$label == k & z$predit != k)
+  a <- aggregate(cbind(tp, fp, fn) ~ arbre, data = a, FUN = sum)
+  w <- W[match(a$arbre, arbres), , drop = FALSE]
+  list(pt = f1c(sum(a$tp), sum(a$fp), sum(a$fn)), bt = f1c(colSums(a$tp * w), colSums(a$fp * w), colSums(a$fn * w)))
+}
+ic <- bind_rows(lapply(c("tous", "Bouamir", "Mbalmayo"), function(st) bind_rows(lapply(c("D", "F", "DL"), function(k) {
+  zz <- if (st == "tous") lab else lab[lab$site == st, ]
+  m0 <- compte_arbre(zz[zz$variante == "V0_actuel", ], k)
+  bind_rows(lapply(setdiff(names(variantes), "V0_actuel"), function(v) {
+    m <- compte_arbre(zz[zz$variante == v, ], k); d <- m$bt - m0$bt
+    data.frame(site = st, label = k, variante = v, F1_V0 = m0$pt, F1 = m$pt, ecart = m$pt - m0$pt,
+               ic_bas = quantile(d, 0.025), ic_haut = quantile(d, 0.975), row.names = NULL)
+  }))
 }))))
 write.csv(ic, file.path(dir_res15, "ic_ecarts_F1.csv"), row.names = FALSE)
 
