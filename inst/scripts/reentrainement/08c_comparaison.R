@@ -38,7 +38,7 @@
 #
 #   Sorties : D:/IA_train/modele_08c/
 #     metriques_cv.csv, metriques_test.csv (IC 95 % par bootstrap des arbres),
-#     confusions.csv, effets.csv, predictions_test.csv
+#     confusions.csv, effets.csv, predictions_test.csv (tous les modèles d'effets)
 #     fig_versions_toutes.png   F1 par label et par version (M2), test « toutes »
 #     fig_versions_purs.png     idem, labels purs seulement
 #     fig_effets.png            F1 par label et par modèle d'effets, pour chaque version
@@ -350,8 +350,8 @@ for (modele in modeles_feat) {
       niv <- c(labels5, "nonD")
       res_conf[[length(res_conf) + 1]] <- data.frame(features = modele, version = v, modele_B = nom, test = j,
         as.data.frame(table(observe = factor(z$label5, labels5), predit = factor(pred, niv))))
-      if (nom == "M2_espece")
-        pred_test[[length(pred_test) + 1]] <- data.frame(features = modele, version = v, modele_B = nom,
+      # prédictions de tous les modèles d'effets (figure par espèce : 12_figure_especes.R)
+      pred_test[[length(pred_test) + 1]] <- data.frame(features = modele, version = v, modele_B = nom,
                                                          z[, c("site", "id", "date", "espece", "jeu", "label5")],
                                                          round(proba5(pc), 4), predit = pred)
     }
