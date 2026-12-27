@@ -26,6 +26,9 @@ taille_px <- 4000                                            # 4000 px à 5 cm =
 FAIRE_FIN <- FALSE
 
 dir.create(dir_test, recursive = TRUE, showWarnings = FALSE)
+# test complet à chaque lancement : on efface les sorties d'un lancement précédent (le gpkg des couronnes est
+# réécrit, et une extraction faite avec un autre gpkg est refusée par le package)
+unlink(file.path(dir_test, c("pheno_couronnes_features", "cartes", "cartes_fines")), recursive = TRUE)
 temps <- data.frame(etape = character(), secondes = numeric())
 chrono <- function(etape, expr) {
    t0 <- Sys.time(); res <- force(expr)
