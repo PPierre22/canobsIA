@@ -146,3 +146,20 @@ g = pd.DataFrame({"k": kc, "D": pt_all == "D", "F": pt_all == "F", "L": pt_all =
 g["pixel"] = pd.Series(cour_pred); g.index.name = "k"; g = g.reset_index()
 g[["site", "id", "date"]] = g.k.str.split("|", expand=True); g.drop(columns="k").to_csv(OUT + "pixel_couronnes.csv", index=False)
 print("fait", time.time() - t0)
+
+
+# ---------------------------------------------------------------------------
+# Évaluation : couronne (pixel remonté) contre TempCNN couronne, mêmes couronnes × dates labellisées
+# Puis lancer 18_evaluation_pheno.R avec f_pred = modele_19/predictions_pixel_couronnes.csv
+# et approches = c(Pixel = "pixel", TempCNN_1mois = "tc_m2_p2")
+# ---------------------------------------------------------------------------
+def evaluer(dir_base="."):
+    import pandas as pd
+    cou = pd.read_csv(f"{dir_base}/modele_19/pixel_couronnes.csv")
+    var = pd.read_csv(f"{dir_base}/modele_15/nuit_variantes_predictions.csv", keep_default_na=False)
+    cc = var[["site", "id", "date", "label", "tc_m2_p2"]].merge(cou[["site", "id", "date", "pixel"]], on=["site", "id", "date"])
+    out = cc.copy(); out.to_csv(f"{dir_base}/modele_19/predictions_pixel_couronnes.csv", index=False)
+    cc = cc[cc.label.isin(["L", "D", "F", "DL"])]
+    def f1(l, p, k):
+        tp = ((l == k) & (p == k)).sum(); return 2 * tp / (2 * tp + ((l != k) & (p == k)).sum() + ((l == k) & (p != k)).sum())
+    return pd.DataFrame([dict(classe=k, pixel=round(f1(cc.label, cc.pixel, k), 3), tempcnn=round(f1(cc.label, cc.tc_m2_p2, k), 3)) for k in ["L", "D", "F", "DL"]])
