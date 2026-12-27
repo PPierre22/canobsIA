@@ -42,7 +42,9 @@ if (length(manquants)) stop("Scripts introuvables dans ", ici, " : ", paste(manq
 f_journal <- file.path(base, "journal_nuit.txt")
 zz <- file(f_journal, open = "wt", encoding = "UTF-8")
 sink(zz, split = TRUE); sink(zz, type = "message")
-on.exit({ sink(type = "message"); sink(); close(zz) }, add = TRUE)
+# NB : pas de on.exit() ici. Dans un script lancé par source(), on.exit() s'exécute
+# dès la fin de la ligne, ce qui fermait le journal tout de suite (journal vide).
+# Les sinks sont fermés à la fin du script.
 cat("Mise à jour de nuit — début", format(Sys.time(), "%d/%m/%Y %H:%M"), "\n")
 
 bilan <- data.frame(etape = etapes, statut = "non lancé", debut = NA, minutes = NA, stringsAsFactors = FALSE)
@@ -63,3 +65,4 @@ for (i in seq_along(etapes)) {
 cat("\n\n============ Bilan", format(Sys.time(), "%d/%m/%Y %H:%M"), "============\n")
 print(bilan, row.names = FALSE)
 cat("\nJournal complet :", f_journal, "\n")
+sink(type = "message"); sink(); close(zz)
