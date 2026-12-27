@@ -11,6 +11,9 @@
 #   - TempCNNw : 3 couches convolutives, fenêtre exacte (avant, après) en dates ;
 #     espèce en option (embedding).
 #   - EspaceTemps : 5 points par couronne-date, combinés par attention apprise
+#   - GRUs : réseau récurrent bidirectionnel léger (32 unités), lit toute la
+#     série de la couronne (cv_v2(..., arch="gru")).
+#   - tests_durs : année 2025 jamais vue et site de Bouamir jamais vu.
 #     (ou moyenne), puis TempCNNw.
 #   Validation croisée spatiale (5 plis : 3 apprentissage, 1 arrêt + seuils F1,
 #   1 test).
@@ -89,7 +92,13 @@ def seuils(P, lab):
     a = etages(P); s = [seuil(lab == "D", a[:, 0])]
     g = lab != "D"; s.append(seuil(lab[g] == "F", a[g, 1])); g = np.isin(lab, ["L", "DL"]); s.append(seuil(lab[g] == "DL", a[g, 2])); return s
 
-def cv_v2(data, avant, apres, espece=False, epochs=40, graine=1, verbose=True):
+class GRUs(nn.Module):
+    """réseau récurrent bidirectionnel léger (lit toute la série de l'arbre)"""
+    def __init__(s, n_in, h=32):
+        super().__init__(); s.rnn = nn.GRU(n_in, h, batch_first=True, bidirectional=True); s.out = nn.Linear(2 * h, 4)
+    def forward(s, x, esp=None): return s.out(s.rnn(x)[0])
+
+def cv_v2(data, avant, apres, espece=False, epochs=40, graine=1, verbose=True, arch="cnn"):
     d, X, E, y, idx = data; torch.manual_seed(graine); np.random.seed(graine)
     pli = np.array([d["pli_spatial"].values[r[0]] for r in idx]); lab = d["label"].fillna("").values
     pred = np.array([""] * len(d), dtype=object); P_all = np.zeros((len(d), 4), np.float32); t0 = time.time()
@@ -102,7 +111,7 @@ def cv_v2(data, avant, apres, espece=False, epochs=40, graine=1, verbose=True):
             ea = pd.Series([d["espece"].values[idx[i][0]] for i in tr]).value_counts(); garde = list(ea[ea >= 5].index)
             code = {e: j + 1 for j, e in enumerate(garde)}; S = d["espece"].map(code).fillna(0).astype(int).values; n_esp = len(garde) + 1
         cnt = np.bincount(y[rtr][y[rtr] >= 0], minlength=4); w = torch.tensor((cnt.sum() / (4 * cnt)) ** 0.5, dtype=torch.float32)
-        m = TempCNNw(Xs.shape[1] + E.shape[1], avant, apres, n_esp=n_esp)
+        m = TempCNNw(Xs.shape[1] + E.shape[1], avant, apres, n_esp=n_esp) if arch == "cnn" else GRUs(Xs.shape[1] + E.shape[1])
         opt = torch.optim.Adam(m.parameters(), lr=1e-3, weight_decay=1e-4); lossf = nn.CrossEntropyLoss(weight=w, ignore_index=-1)
         rv = np.concatenate([idx[i] for i in va]); lv = lab[rv]; ok = np.isin(lv, CL); best, pat = -1, 0
         for ep in range(epochs):
@@ -120,7 +129,11 @@ def cv_v2(data, avant, apres, espece=False, epochs=40, graine=1, verbose=True):
         Pt = predire(m, te, idx, Xs, E, len(d), S); pred[rt] = decide(Pt[rt], bs); P_all[rt] = Pt[rt]
         if verbose: print(f"  fenêtre -{avant}/+{apres}{' +espèce' if espece else ''} pli {k}: validation {best:.3f}, {time.time() - t0:.0f} s", flush=True)
     return pred, P_all
+
+
+# ── Version espace-temps (points) ─────────────────────────────────────────
 # Version espace-temps allégée : le réseau combine lui-même les points de la couronne (attention), puis TempCNN
+exec(open(".cache/seq_v2.py").read())
 NP = 5
 
 def charger_points(d):
@@ -190,3 +203,42 @@ def cv_espace(data, Pts, M, avant=6, apres=6, mode="attention", epochs=40, grain
         m.load_state_dict(st); rt = np.concatenate([idx[i] for i in te]); pred[rt] = decide(pred_P(m, te, mu, sd)[rt], bs)
         print(f"  espace-temps ({mode}) pli {k}: validation {best:.3f}, {ep + 1} époques, {time.time() - t0:.0f} s", flush=True)
     return pred
+
+
+# ── Tests durs ───────────────────────────────────────────────────────────
+# Tests durs (année 2025 jamais vue, site Bouamir jamais vu) pour un réseau temporel donné
+def entrainer_dur(data, tr, va, Xs, E_, ytr, vmask, arch="cnn", a=2, b=2):
+    d, X, E, y, idx = data; lab = d["label"].fillna("").values
+    torch.manual_seed(1); np.random.seed(1)
+    rtr = np.concatenate([idx[i] for i in tr]); yy = ytr[rtr]; cnt = np.bincount(yy[yy >= 0], minlength=4)
+    w = torch.tensor((cnt.sum() / (4 * cnt)) ** 0.5, dtype=torch.float32)
+    m = TempCNNw(Xs.shape[1] + E_.shape[1], a, b) if arch == "cnn" else GRUs(Xs.shape[1] + E_.shape[1])
+    opt = torch.optim.Adam(m.parameters(), lr=1e-3, weight_decay=1e-4); lossf = nn.CrossEntropyLoss(weight=w, ignore_index=-1)
+    rv = np.concatenate([idx[i] for i in va]); rv = rv[vmask[rv]]; lv = lab[rv]; okv = np.isin(lv, CL); best, pat = -1, 0
+    for ep in range(40):
+        m.train(); perm = np.random.permutation(tr)
+        for k in range(0, len(perm), 32):
+            xb, yb, sb = lot(perm[k:k + 32], idx, Xs, E_, ytr); opt.zero_grad(); lossf(m(xb, sb).reshape(-1, 4), yb.reshape(-1)).backward(); opt.step()
+        Pv = predire(m, va, idx, Xs, E_, len(d)); s = seuils(Pv[rv][okv], lv[okv]); scv = np.mean([f1(lv[okv], decide(Pv[rv][okv], s), c) for c in ["D", "F", "DL"]])
+        if scv > best: best, st, bs, pat = scv, {kk: vv.clone() for kk, vv in m.state_dict().items()}, s, 0
+        else:
+            pat += 1
+            if pat >= 6: break
+    m.load_state_dict(st); return m, bs
+
+def tests_durs(data, arch="cnn", a=2, b=2):
+    d, X, E, y, idx = data
+    an = pd.to_datetime(d["date"]).dt.year.values; pli = np.array([d["pli_spatial"].values[r[0]] for r in idx]); site_a = np.array([d["site"].values[r[0]] for r in idx])
+    avant = an < 2025; seq_t = np.array([""] * len(d), dtype=object)
+    for k in range(1, 6):
+        autres = [j for j in range(1, 6) if j != k]; kv = autres[k % 4]
+        tr = [i for i in range(len(idx)) if pli[i] not in (k, kv)]; va = [i for i in range(len(idx)) if pli[i] == kv]; te = [i for i in range(len(idx)) if pli[i] == k]
+        rtr = np.concatenate([idx[i] for i in tr]); rtr = rtr[avant[rtr]]; mu = X[rtr].mean(0); sd = X[rtr].std(0) + 1e-6; Xs = (X - mu) / sd
+        ytr = y.copy(); ytr[~avant] = -1; m, s = entrainer_dur(data, tr, va, Xs, E, ytr, avant, arch, a, b)
+        rt = np.concatenate([idx[i] for i in te]); seq_t[rt] = decide(predire(m, te, idx, Xs, E, len(d))[rt], s)
+    E2 = E.copy(); E2[:, 1] = 0
+    tr = [i for i in range(len(idx)) if site_a[i] == "Mbalmayo" and pli[i] != 1]; va = [i for i in range(len(idx)) if site_a[i] == "Mbalmayo" and pli[i] == 1]; te = [i for i in range(len(idx)) if site_a[i] == "Bouamir"]
+    rtr = np.concatenate([idx[i] for i in tr]); mu = X[rtr].mean(0); sd = X[rtr].std(0) + 1e-6; Xs = (X - mu) / sd
+    m, s = entrainer_dur(data, tr, va, Xs, E2, y, np.ones(len(d), bool), arch, a, b); rt = np.concatenate([idx[i] for i in te])
+    seq_s = np.array([""] * len(d), dtype=object); seq_s[rt] = decide(predire(m, te, idx, Xs, E2, len(d))[rt], s)
+    return seq_t, seq_s
