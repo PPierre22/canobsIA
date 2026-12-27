@@ -92,7 +92,7 @@ for (lab in c("D", "F")) {
     scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
     labs(x = NULL, y = NULL,
          title = sprintf("Label %s par espèce : ce qu'ajoute l'effet espèce (découpage %s, tests réunis)", lab, version),
-         subtitle = sprintf("Espèces avec au moins %d cas de %s dans les tests, triées par F1 avec effet espèce ; n = nombre de cas",
+         subtitle = sprintf("Espèces avec au moins %d cas de %s dans les tests, triées par F1 avec effet espèce\nn = nombre de cas",
                             n_min, lab)) +
     theme_minimal(base_size = 11) +
     theme(axis.text.y = element_text(face = "italic"), strip.text = element_text(face = "bold"),
