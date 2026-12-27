@@ -32,6 +32,8 @@ Suggests:
     writexl,
     knitr,
     rmarkdown
+Remotes:
+    umr-amap/canobsR
 Config/testthat/edition: 3
 VignetteBuilder: knitr
 URL: https://github.com/PPierre22/canobsIA, https://ppierre22.github.io/canobsIA/
