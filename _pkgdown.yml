@@ -1,0 +1,68 @@
+url: https://ppierre22.github.io/canobsIA/
+
+template:
+  bootstrap: 5
+  bootswatch: flatly
+  light-switch: true
+
+development:
+  mode: auto
+
+home:
+  sidebar:
+    structure: [links, license, citation, authors, dev]
+
+navbar:
+  title: "canobsIA"
+  structure:
+    left:  [articles, reference, news]
+    right: [search, github, lightswitch]
+
+articles:
+- title: Tutorials
+  navbar: ~
+  contents:
+  - Installation-guide
+  - Phenophases
+  - Models
+  - Feature-maps
+  - Training-data
+
+reference:
+- title: Installation
+  contents:
+  - cia_setup
+  - cia_selftest
+  - cia_info
+  - cia_config
+  - cia_download_weights
+  - cia_openmp_report
+- title: Mosaics
+  contents:
+  - cia_list_mosaics
+  - cia_crop_mosaic
+- title: Phenophases
+  desc: Labels of tree crowns and maps of phenophases.
+  contents:
+  - cia_models
+  - cia_pheno_crowns
+  - cia_pheno_maps
+  - cia_pheno_crowns_from_maps
+- title: Feature maps
+  contents:
+  - cia_features
+  - cia_backbones
+  - cia_compare
+  - cia_benchmark
+- title: Deciduousness (first model of DL_pheno)
+  contents:
+  - cia_predict_deciduousness
+  - cia_coefs
+- title: Training data
+  contents:
+  - cia_crowns_table
+  - cia_stratify
+  - cia_sample_pixels
+  - cia_extract
+  - cia_extract_status
+  - cia_read_crowns

@@ -203,3 +203,41 @@ def test_maps_pixel_size_rounding(setup, tmp_path):
                 x0=X0 + (P * RES / 2 if k == 3 else 0))
     with pytest.raises(ValueError, match="shifted"):
         pheno.maps(str(f), str(tmp / "m_autre"), device="cpu", verbose=False)
+
+
+@pytest.mark.parametrize("fine", [False, True])
+def test_maps_mask(setup, fine):
+    """Cells whose centre falls on mask_value (here 1, left half of the area, mask at 0.3 m) are nodata; the
+    others are computed; mask_value None masks the nodata of the mask; a mask elsewhere is refused."""
+    d, gp, tmp = setup
+    mk = str(tmp / "masque.tif")
+    xm = X0 + 6 * P * RES                       # boundary: 6 cells from the west edge
+    a = np.zeros((40, 40), np.uint8); a[:, :20] = 1      # 40 x 0.3 m = 12 m; 20 x 0.3 = 6 m = 7.5 cells
+    with rasterio.open(mk, "w", driver="GTiff", width=40, height=40, count=1, dtype="uint8", crs="EPSG:32632",
+                       transform=from_origin(xm - 6, Y0 + 1, 0.3, 0.3), nodata=None) as f:
+        f.write(a[None])
+    rep = pheno.maps(str(d), str(tmp / f"m_mask_{fine}"), device="cpu", fine=fine, mask=mk, mask_value=1,
+                     verbose=False, keep_work=True)
+    with rasterio.open(rep["pass2"][2]["output"]) as s:
+        v, t = s.read(1), s.transform
+    xc = t.c + (np.arange(v.shape[1]) + 0.5) * t.a
+    west = xc < xm
+    ref = pheno.maps(str(d), str(tmp / f"m_ref_{fine}"), device="cpu", fine=fine, step="maps", verbose=False,
+                     work_dir=str(tmp / f"m_mask_{fine}" / "_work"), keep_work=True)
+    with rasterio.open(ref["pass2"][2]["output"]) as s:
+        v0 = s.read(1)
+    assert (v[:, west] == 255).all() and (v0[:, west] != 255).mean() > 0.8
+    assert (v[:, ~west] == v0[:, ~west]).all()
+    a2 = np.where(a == 1, 255, 0).astype(np.uint8)
+    with rasterio.open(mk, "w", driver="GTiff", width=40, height=40, count=1, dtype="uint8", crs="EPSG:32632",
+                       transform=from_origin(xm - 6, Y0 + 1, 0.3, 0.3), nodata=255) as f:
+        f.write(a2[None])
+    rep = pheno.maps(str(d), str(tmp / f"m_mask_na_{fine}"), device="cpu", fine=fine, mask=mk, verbose=False)
+    with rasterio.open(rep["pass2"][2]["output"]) as s:
+        assert (s.read(1) == v).all()
+    with rasterio.open(mk, "w", driver="GTiff", width=40, height=40, count=1, dtype="uint8", crs="EPSG:32632",
+                       transform=from_origin(X0 + 5000, Y0, 0.3, 0.3)) as f:
+        f.write(a[None])
+    with pytest.raises(ValueError, match="does not overlap"):
+        pheno.maps(str(d), str(tmp / f"m_mask_ailleurs_{fine}"), device="cpu", fine=fine, mask=mk, mask_value=1,
+                   verbose=False, step="maps", work_dir=str(tmp / f"m_mask_{fine}" / "_work"))

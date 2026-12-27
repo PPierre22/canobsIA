@@ -1,3 +1,22 @@
+# canobsIA 0.3.1
+
+* `cia_pheno_maps(mask =, mask_value =)`: areas left out of the maps (river, rocks...), as in `terra::mask()`;
+  the mask is used in pass 2 only, so it can be changed without computing DINOv3 again.
+* `shard` in pass 2 of `cia_pheno_maps()` shares the sites; command line `python -m canobsia pheno-maps`, SLURM
+  script `inst/slurm/pheno_maps_array.sh`.
+* Aligned mosaics whose pixel size differs by rounding (about 1e-7) are accepted by `cia_pheno_maps()`.
+* README with a typical run and the list of all the functions; tutorials (`vignettes/`): installation,
+  phenophases, models, feature maps, training data; website built by pkgdown.
+* Scripts of the training of the models of the package: `inst/scripts/reentrainement/22_*.py`, `23_*.py`.
+
+# canobsIA 0.3.0
+
+* Phenophases: `cia_models()`, `cia_pheno_crowns()` (label L, D, F or DL per crown and date, Excel file like the
+  files of reference labels, or CSV), `cia_pheno_maps()` (maps of the probabilities of L, D and F at 0.8 m, or
+  0.4 m with `fine = TRUE`, in two passes that can be shared between GPUs), `cia_pheno_crowns_from_maps()`.
+* Models `tempcnn_couronne` and `tempcnn_pixel` (DINOv3 ViT-S/16 + raw colour, TempCNN over 2 images before and
+  2 after), trained on the reference labels of Bouamir and Mbalmayo.
+
 # canobsIA 0.2.0
 
 * Training data in separate steps (script `inst/scripts/donnees_entrainement.R`): `cia_list_mosaics()` (headers

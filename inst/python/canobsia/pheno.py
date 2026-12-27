@@ -362,7 +362,7 @@ def _cells_pass(m, out_file, net, spec, arr, device, stride, batch_size, precisi
 
 def maps(mosaics, out_dir, model="tempcnn_pixel", work_dir=None, fine=False, device="auto", batch_size=8,
          weights=None, weights_dir=None, pattern=None, block=128, keep_work=False, dtype="uint8", shard=None,
-         step="all", overwrite=False, verbose=True):
+         step="all", overwrite=False, verbose=True, mask=None, mask_value=None):
     """
     Maps of phenophase probabilities, one GeoTIFF per mosaic: 3 bands P(L), P(D), P(F) on the DINOv3 grid
     (one cell = 16 x 16 pixels of the mosaic, 0.8 m at 5 cm), covering the whole mosaic (overlapping tiles with
@@ -374,7 +374,12 @@ def maps(mosaics, out_dir, model="tempcnn_pixel", work_dir=None, fine=False, dev
       2. step "maps": the site by blocks of `block` x `block` cells: the series of every cell, the TempCNN, the
          probabilities of every date.
     step "all" runs both. fine=True: grid of half a cell (0.4 m at 5 cm), from 4 grids moved by half a cell:
-    4 times the computation of pass 1, and maps 4 times larger.
+    4 times the computation of pass 1, and maps 4 times larger. shard: pass 1 shares the mosaics, pass 2 the sites.
+
+    mask: raster (any grid, resolution or CRS) of the areas to leave out of the maps (river, rock...), as in
+    terra::mask: a map cell is set to nodata where the mask, at the centre of the cell, equals one of `mask_value`
+    (a number or a list), or is nodata when `mask_value` is None. Masked cells are not computed in pass 2. A mask
+    of another site (no overlap with the maps) is refused.
     """
     from canobsia import backbones as _bb
     from canobsia import device as _device
@@ -422,10 +427,10 @@ def maps(mosaics, out_dir, model="tempcnn_pixel", work_dir=None, fine=False, dev
         shifts = [(0, 0), (8, 0), (0, 8), (8, 8)]
     # 2. maps -----------------------------------------------------------------------------------------------------
     if step in ("all", "maps"):
-        for site in sorted({m["site"] for m in found}):
+        for site in _shard(sorted({m["site"] for m in found}), shard):
             ms = [m for m in found if m["site"] == site]
-            report["pass2"] += _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, shard, overwrite,
-                                          _device.resolve(device), verbose)
+            report["pass2"] += _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, overwrite,
+                                          _device.resolve(device), verbose, mask, mask_value)
         if not keep_work and not shard:
             for m in found:
                 for sh in shifts:
@@ -483,7 +488,29 @@ def _read_cells(f, T, r0, c0, h, w):
     return x
 
 
-def _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, shard, overwrite, device, verbose):
+def _mask_on_grid(mask, mask_value, T, H, W, crs):
+    """Boolean (H, W) of the cells of the grid (T, crs) to leave out: value of the mask at the cell centre (nearest
+    pixel) in mask_value, or nodata of the mask if mask_value is None. Outside the mask: not masked."""
+    import rasterio
+    from rasterio.warp import reproject, Resampling
+    with rasterio.open(mask) as s:
+        src, nod = s.read(1), s.nodata
+        dst = np.zeros((H, W), np.float64)
+        cov = np.zeros((H, W), np.uint8)
+        reproject(src.astype(np.float64), dst, src_transform=s.transform, src_crs=s.crs, dst_transform=T,
+                  dst_crs=crs, resampling=Resampling.nearest, src_nodata=nod, dst_nodata=np.nan)
+        reproject(np.ones(src.shape, np.uint8), cov, src_transform=s.transform, src_crs=s.crs, dst_transform=T,
+                  dst_crs=crs, resampling=Resampling.nearest, dst_nodata=0)
+    if not cov.any():
+        raise ValueError(f"the mask {os.path.basename(mask)} does not overlap the maps (another site, CRS?)")
+    if mask_value is None:
+        return (cov == 1) & np.isnan(dst)
+    vals = np.atleast_1d(np.asarray(mask_value, np.float64))
+    return (cov == 1) & np.isin(dst, vals)
+
+
+def _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, overwrite, device, verbose, mask=None,
+               mask_value=None):
     import rasterio
     from rasterio.windows import Window
     net, meta, arr = load(model, device)
@@ -498,16 +525,15 @@ def _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, shard, overwr
     T, H, W, crs = _union_grid([fs[0] for fs in files])
     k = 2 if fine else 1
     Tout = rasterio.Affine(T.a / k, 0, T.c, 0, T.e / k, T.f) if fine else T
-    gaps = gap_input([m["date"] for m in ms])
+    M = _mask_on_grid(mask, mask_value, Tout, H * k, W * k, crs) if mask else None
+    if M is not None and verbose:
+        print(f"[canobsia] mask: {M.mean():.1%} of the map cells left out", flush=True)
     prof = {"driver": "GTiff", "width": W * k, "height": H * k, "count": 3, "crs": crs, "transform": Tout,
             "dtype": dtype, "nodata": NODATA_U8 if dtype == "uint8" else np.nan, "tiled": True, "blockxsize": 256,
             "blockysize": 256, "compress": "deflate", "predictor": 2 if dtype == "uint8" else 3,
             "interleave": "pixel", "BIGTIFF": "IF_SAFER"}
     dsts = [rasterio.open(o + ".part", "w+", **prof) for o in outs]
     blocks = [(r, c) for r in range(0, H, block) for c in range(0, W, block)]
-    if shard:
-        i, n = (int(v) for v in shard.split("/"))
-        blocks = blocks[i - 1::n]
     nT = len(ms)
     try:
         for bi, (r0, c0) in enumerate(blocks):
@@ -516,6 +542,10 @@ def _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, shard, overwr
                 X = np.stack([_read_cells(fs[si], T, r0, c0, h, w) for fs in files])      # (T, bands, h, w)
                 X = X.reshape(nT, X.shape[1], -1).transpose(2, 0, 1)                     # (cells, T, bands)
                 ok = ~np.isnan(X).any(axis=2)                                            # (cells, T)
+                if M is not None:          # cells wholly masked are not computed
+                    mb = M[k * r0:k * (r0 + h), k * c0:k * (c0 + w)]
+                    mb = mb.reshape(h, k, w, k).all(axis=(1, 3)) if fine else mb
+                    ok &= ~mb.reshape(-1, 1)
                 P = np.full((X.shape[0], nT, 3), np.nan, np.float32)
                 Xs = (np.nan_to_num(X) - arr["mu"]) / arr["sd"]
                 pats, inv = np.unique(np.packbits(ok, axis=1), axis=0, return_inverse=True)
@@ -540,6 +570,8 @@ def _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, shard, overwr
                         win = Window(2 * c0, 2 * r0, 2 * w, 2 * h)
                         cur = dst.read(window=win) if si else np.full((3, 2 * h, 2 * w), NODATA_U8 if dtype == "uint8" else np.nan, q.dtype)
                         cur[:, dy::2, dx::2] = q
+                        if M is not None and si == len(shifts) - 1:
+                            cur[:, M[2 * r0:2 * (r0 + h), 2 * c0:2 * (c0 + w)]] = NODATA_U8 if dtype == "uint8" else np.nan
                         dst.write(cur, window=win)
                     else:
                         dst.write(q, window=Window(c0, r0, w, h))
@@ -554,9 +586,6 @@ def _maps_pass(ms, out_dir, work_dir, model, shifts, block, dtype, shard, overwr
             dst.close()
     res = []
     for m, o in zip(ms, outs):
-        if shard:
-            res.append({"mosaic": m["name"], "output": o + ".part", "status": f"shard {shard} done"})
-            continue
         os.replace(o + ".part", o)
         with rasterio.open(o, "r+") as d:
             d.build_overviews([2, 4, 8, 16], rasterio.enums.Resampling.average)

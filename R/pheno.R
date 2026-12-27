@@ -107,19 +107,29 @@ cia_pheno_crowns <- function(mosaics, crowns, out_file, model = "tempcnn_couronn
 #' @param block cells per side of the blocks of pass 2 (memory: about block^2 x dates x 270 bytes).
 #' @param keep_work logical. Keeps the files of pass 1.
 #' @param dtype `"uint8"` (probability x 254, 255 = nodata) or `"float32"`.
-#' @param shard `"i/n"`, see above (first is 0: `"0/2"`, `"1/2"`).
+#' @param shard `"i/n"` (first is 0: `"0/2"`, `"1/2"`): pass 1 takes the mosaics i, i + n, ..., pass 2 the sites
+#'   i, i + n, ...
+#' @param mask optional raster of the areas to leave out of the maps (river, rock, any non-forest area), of any
+#'   grid, resolution or CRS: as in [terra::mask()], a cell of the maps is set to nodata where the mask, at the
+#'   centre of the cell, equals one of `mask_value`, or is NA when `mask_value` is NULL. Masked cells are not
+#'   computed. Used in pass 2: it can be changed and pass 2 run again alone (`step = "maps"`, `keep_work = TRUE`
+#'   at the first run).
+#' @param mask_value value(s) of `mask` to leave out (e.g. `1`), or NULL to leave out the NA cells of the mask.
 #' @inheritParams cia_pheno_crowns
 #' @return A list: pass1 and pass2 (data.frames of what was done), seconds, out_dir.
 #' @examples
 #' \dontrun{
 #' m <- cia_pheno_maps("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/PHENO_maps")
+#' # leave the river out (cells of value 1 of the mask)
+#' m <- cia_pheno_maps("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Mbalmayo/PHENO_maps",
+#'                     mask = "D:/canobs/Mbalmayo/masque_fleuve.tif", mask_value = 1)
 #' terra::plot(terra::rast(m$pass2$output[1]))
 #' }
 #' @export
 cia_pheno_maps <- function(mosaics, out_dir, model = "tempcnn_pixel", fine = FALSE, step = c("all", "cells", "maps"),
                            work_dir = NULL, device = "auto", batch_size = 8, block = 128, keep_work = FALSE,
                            dtype = c("uint8", "float32"), shard = NULL, weights = NULL, weights_dir = NULL,
-                           pattern = NULL, overwrite = FALSE) {
+                           pattern = NULL, mask = NULL, mask_value = NULL, overwrite = FALSE) {
    step <- match.arg(step); dtype <- match.arg(dtype)
    if (fine) warning("fine = TRUE: DINOv3 runs 4 times per mosaic (4 times the computation time of the first ",
                      "pass) and the maps are 4 times larger; the information of a cell is still that of the 16 x 16 ",
@@ -129,7 +139,9 @@ cia_pheno_maps <- function(mosaics, out_dir, model = "tempcnn_pixel", fine = FAL
                     fine = fine, device = device, batch_size = as.integer(batch_size), weights = weights,
                     weights_dir = if (is.null(weights_dir)) NULL else normalizePath(weights_dir, winslash = "/"),
                     pattern = pattern, block = as.integer(block), keep_work = keep_work, dtype = dtype,
-                    shard = shard, step = step, overwrite = overwrite)
+                    shard = shard, step = step, overwrite = overwrite,
+                    mask = if (is.null(mask)) NULL else normalizePath(mask, winslash = "/", mustWork = TRUE),
+                    mask_value = if (is.null(mask_value)) NULL else I(as.numeric(mask_value)))
    res$pass1 <- .rows_df(res$pass1, c("mosaic", "status", "seconds"))
    res$pass2 <- .rows_df(res$pass2, c("mosaic", "output", "status"))
    res

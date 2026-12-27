@@ -180,6 +180,34 @@ def _preload_native_libraries():
             pass
 
 
+def _pheno_maps_cli(argv):
+    p = argparse.ArgumentParser(prog="python -m canobsia pheno-maps", fromfile_prefix_chars="@",
+                                description="Maps of phenophase probabilities (P_L, P_D, P_F) of series of mosaics.")
+    p.add_argument("inputs", nargs="+", help="orthomosaics (.tif) or folders; @file: one per line")
+    p.add_argument("-o", "--out-dir", required=True)
+    p.add_argument("--work-dir", default=None)
+    p.add_argument("--step", default="all", choices=["all", "cells", "maps"])
+    p.add_argument("--shard", default=None, help="i/n (first is 0): pass 1 shares the mosaics, pass 2 the sites")
+    p.add_argument("--fine", action="store_true", help="grid of half a cell (0.4 m), 4 times longer")
+    p.add_argument("--mask", default=None, help="raster of the areas to leave out")
+    p.add_argument("--mask-value", type=float, nargs="*", default=None,
+                   help="values of the mask to leave out (none: its nodata)")
+    p.add_argument("--keep-work", action="store_true")
+    p.add_argument("--device", default="auto")
+    p.add_argument("--batch-size", type=int, default=8)
+    p.add_argument("--block", type=int, default=128)
+    p.add_argument("--weights-dir", default=None)
+    p.add_argument("--overwrite", action="store_true")
+    a = p.parse_args(argv)
+    from canobsia import pheno
+    res = pheno.maps(a.inputs, a.out_dir, work_dir=a.work_dir, fine=a.fine, device=a.device,
+                     batch_size=a.batch_size, weights_dir=a.weights_dir, block=a.block, keep_work=a.keep_work,
+                     shard=a.shard, step=a.step, overwrite=a.overwrite, mask=a.mask,
+                     mask_value=a.mask_value or None)
+    print(json.dumps(res, indent=1, default=str))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     _preload_native_libraries()
@@ -213,6 +241,8 @@ def main(argv=None):
         return 0
     if cmd == "extract":
         return _extract_cli(argv[1:])
+    if cmd == "pheno-maps":
+        return _pheno_maps_cli(argv[1:])
     if cmd == "backbones":
         from canobsia import backbones
         print(json.dumps(backbones.table(), indent=1))

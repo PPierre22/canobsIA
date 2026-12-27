@@ -1,6 +1,6 @@
 Package: canobsIA
 Title: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories
-Version: 0.3.0
+Version: 0.3.1
 Date: 2026-12-27
 Authors@R: c(
     person("Pierre", "Ploton", email = "p.ploton@gmail.com", role = c("aut", "cre")),
@@ -17,7 +17,6 @@ Description: Deep learning analyses of the RGB orthomosaics produced by 'canobsR
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
 Depends:
     R (>= 4.0)
 Imports:
@@ -30,7 +29,10 @@ Suggests:
     canobsR,
     terra,
     testthat (>= 3.0.0),
-    writexl
+    writexl,
+    knitr,
+    rmarkdown
 Config/testthat/edition: 3
-URL: https://github.com/PPierre22/canobsIA
+VignetteBuilder: knitr
+URL: https://github.com/PPierre22/canobsIA, https://ppierre22.github.io/canobsIA/
 BugReports: https://github.com/PPierre22/canobsIA/issues

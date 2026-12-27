@@ -20,6 +20,8 @@ cia_pheno_maps(
   weights = NULL,
   weights_dir = NULL,
   pattern = NULL,
+  mask = NULL,
+  mask_value = NULL,
   overwrite = FALSE
 )
 }
@@ -46,11 +48,20 @@ cia_pheno_maps(
 
 \item{dtype}{\code{"uint8"} (probability x 254, 255 = nodata) or \code{"float32"}.}
 
-\item{shard}{\code{"i/n"}, see above (first is 0: \code{"0/2"}, \code{"1/2"}).}
+\item{shard}{\code{"i/n"} (first is 0: \code{"0/2"}, \code{"1/2"}): pass 1 takes the mosaics i, i + n, ..., pass 2 the sites
+i, i + n, ...}
 
 \item{weights, weights_dir}{local weights of DINOv3 (see \code{\link[=cia_download_weights]{cia_download_weights()}}).}
 
 \item{pattern}{optional regular expression that the names of the mosaics must match.}
+
+\item{mask}{optional raster of the areas to leave out of the maps (river, rock, any non-forest area), of any
+grid, resolution or CRS: as in \code{\link[terra:mask]{terra::mask()}}, a cell of the maps is set to nodata where the mask, at the
+centre of the cell, equals one of \code{mask_value}, or is NA when \code{mask_value} is NULL. Masked cells are not
+computed. Used in pass 2: it can be changed and pass 2 run again alone (\code{step = "maps"}, \code{keep_work = TRUE}
+at the first run).}
+
+\item{mask_value}{value(s) of \code{mask} to leave out (e.g. \code{1}), or NULL to leave out the NA cells of the mask.}
 
 \item{overwrite}{logical. Replaces \code{out_file}.}
 }
@@ -83,6 +94,9 @@ the probabilities of every date. The files of pass 1 are deleted at the end unle
 \examples{
 \dontrun{
 m <- cia_pheno_maps("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/PHENO_maps")
+# leave the river out (cells of value 1 of the mask)
+m <- cia_pheno_maps("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Mbalmayo/PHENO_maps",
+                    mask = "D:/canobs/Mbalmayo/masque_fleuve.tif", mask_value = 1)
 terra::plot(terra::rast(m$pass2$output[1]))
 }
 }

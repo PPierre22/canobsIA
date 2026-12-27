@@ -1,150 +1,159 @@
 # canobsIA
 
-Deep learning analyses of the RGB orthomosaics of the [canobs](https://www.canobs.net) drone observatories.
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE.md)
 
-canobsIA takes the orthomosaics produced by [canobsR](https://github.com/umr-amap/canobsR) and computes, with
-vision foundation models:
+**Phenophases of every tree crown, and maps of phenophases, from the time series of drone orthomosaics of
+forest canopies.**
 
-- **feature maps** (DINOv2 tokens written as a georeferenced multi-band GeoTIFF): the heavy step, on GPU;
-- *(to come)* **maps of crown deciduousness**, predicted from the feature maps by a pretrained regression;
-- *(to come)* **segmentation of the phenophases** (leafy / leafless / flushing) with the fine-tuned models of
-  DL_pheno.
+canobsIA takes the series of orthomosaics made by [canobsR](https://github.com/umr-amap/canobsR) for the
+[canobs](https://www.canobs.net) drone observatories (RGB flights over the same canopy every two weeks, for years)
+and predicts, with a vision foundation model (DINOv3) and a small temporal network (TempCNN), the phenophase of the
+canopy at every date: **L** leafy, **D** leafless, **F** flush (new leaves), and, for tree crowns, **DL** partly
+leafless (written `L/D` in the files of reference labels).
 
-It is kept apart from canobsR on purpose: its Python environment (torch, CUDA, timm: several GB) is much heavier
-than the one of canobsR, and only the computers that run these analyses need it.
+## Why canobsIA
 
-## Design
+* **Labels per crown, or maps.** One label per crown and date, written as an Excel file like the files of reference
+  labels (one sheet per site, one row per crown, one column per date), or maps of the probabilities of L, D and F
+  over the whole observatory, at 0.8 m (or 0.4 m).
+* **A model trained on the reference labels of the observatories.** 127 764 labelled crown x dates at Bouamir and
+  Mbalmayo; reliability measured by spatial cross-validation (the tested crowns are never seen in training), see
+  the table below.
+* **Only the images.** The model reads each date with the 2 images before and the 2 after (about +-1 month). It
+  uses neither the date, nor the species, nor the site.
+* **Made for big series.** GPU, runs that restart where they stopped, work shared between GPUs or the nodes of a
+  cluster (`shard`), mosaics on network drives (`cache_dir`), masks of the non-forest areas (river, rocks).
+* **Easy to install.** A thin R package; its Python part (canobsia: torch, timm) runs in a separate process, in
+  its own conda environment installed by one function, apart from the lighter environment of canobsR.
 
-Same design as canobsR: an R package that ships a Python package and runs it in a separate process.
+| Model (`cia_models()`) | Output | F1 D | F1 F | F1 DL |
+|---|---|---|---|---|
+| `tempcnn_couronne` | label per crown x date | 0.829 | 0.670 | 0.521 |
+| `tempcnn_pixel` | maps, and labels of crowns read on the maps | 0.788 | 0.668 | 0.309 |
 
-```
-canobsIA/
-├── R/                     R package: cia_setup(), cia_features(), ...
-├── inst/python/canobsia/  Python package (the computations): python -m canobsia ...
-│   ├── features/v2.py         feature maps, corrected version
-│   ├── features/legacy.py     exact port of feature_maps_gen.py of DL_pheno
-│   ├── backbones.py           frozen backbones (DINOv2 ViT-S/14, ViT-B/14)
-│   ├── mosaics.py             discovery of the canobsR orthomosaics (date read in the name), crops
-│   └── tiling.py              sliding windows, Gaussian blending
-├── inst/python/tests/     tests of the Python package (pytest)
-└── legacy/DL_pheno/       code of DL_pheno (Hadrien Tulet), imported with its git history
-```
-
-- Python never runs inside the R session (no reticulate): R (terra, sf) and Python (GDAL, PROJ, CUDA) would load
-  conflicting libraries, and a crash of the GPU would take R down. R writes the arguments in a JSON file, runs
-  `python -m canobsia call ...`, and reads the result.
-- The same computations run without R on a GPU server:
-  `python -m canobsia features <mosaics> -o <out_dir> --device cuda`.
-- Model weights are never stored in git. DINOv2 is downloaded by timm from the Hugging Face Hub at first use, or
-  read from a local file (`weights =`).
+F1: harmonic mean of the precision and the recall of the class, by spatial cross-validation on the reference
+labels (5 folds of groups of neighbouring crowns). L, the most frequent class (84 % of the labels), has F1 > 0.93.
 
 ## Installation
 
+The minimum, once per computer:
+
 ```r
+install.packages("remotes")
 remotes::install_github("PPierre22/canobsIA")
-canobsIA::cia_setup()          # conda environment "canobsia": Python, rasterio, torch (GPU or CPU), timm
+canobsIA::cia_setup()      # Python environment "canobsia": torch (CUDA if an NVIDIA GPU is found), timm
+canobsIA::cia_selftest()   # checks the environment, at any time
+canobsIA::cia_info()       # versions, GPU seen or not
 ```
 
-`cia_setup()` reuses the conda installed by `canobsR::canobs_setup()` if there is one. It installs the CUDA build of
-torch when an NVIDIA GPU is found (`gpu = "cpu"` to force the CPU build; `torch_index =` to choose the CUDA
-version).
+`cia_setup()` reuses the conda installed by `canobsR::canobs_setup()` if there is one. DINOv3 is downloaded at
+first use (Hugging Face); for computers without internet, `cia_download_weights()`. An NVIDIA GPU is strongly
+advised: about 2 s per hectare and date on a laptop GPU (RTX 2000 Ada, 8 GB). Details: [installation
+guide](vignettes/Installation-guide.Rmd).
 
-## Feature maps
+## A typical run
+
+The aligned orthomosaics of canobsR of a site, in one folder, named with their date
+(`20241212_Mbalmayo_ORTHO_aligned_local.tif`); the crowns in a GeoPackage with an identifier:
 
 ```r
 library(canobsIA)
-# a small area first (5000 x 5000 px = 250 m at 5 cm): a few minutes on a GPU
-crop <- cia_crop_mosaic("C:/R_projects/canobsIA_data/20260105_Bouamir_ORTHO_aligned_local.tif", size = 5000)
-cia_features(crop$output, "C:/R_projects/canobsIA_data/features")
+mos    <- "D:/Mbalmayo/ORTHO_aligned"             # at least 5 dates per site
+crowns <- "D:/Mbalmayo/crowns_Mbalmayo.gpkg"      # polygons + an identifier column
+out    <- "D:/Mbalmayo/PHENO"
 
-# then whole series of mosaics
-res <- cia_features("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/FEATURES", mode = "v2")
-feat <- terra::rast(res$output[1])   # 384 bands, 1/14 of the resolution of the mosaic
+# 0. the mosaics found, in date order
+m0 <- cia_list_mosaics(mos, from = "2024-11-01", to = "2025-06-30")
+# 1. a label for every crown and date: Excel file like the files of reference labels
+p <- cia_pheno_crowns(m0$path, crowns, file.path(out, "pheno_crowns.xlsx"), id_col = "id",
+                      keep_cols = "tx_sp_lvl")
+# 2. maps of the probabilities of L, D and F at 0.8 m, without the river
+m <- cia_pheno_maps(m0$path, file.path(out, "maps"), mask = "D:/Mbalmayo/mask_river.tif", mask_value = 1)
+# 3. labels of crowns read on the maps
+q <- cia_pheno_crowns_from_maps(file.path(out, "maps"), crowns, file.path(out, "pheno_crowns_maps.csv"),
+                                id_col = "id")
 ```
 
-Modes:
+1. `cia_pheno_crowns()` extracts the DINOv3 features of the cells of every crown on every mosaic (the long step,
+   kept in a folder next to the output: run it again with more mosaics and only the new ones are computed), then
+   gives each crown x date a label and the probabilities of the 4 classes.
+2. `cia_pheno_maps()` covers each whole mosaic (overlapping tiles, no gap, no seam) and writes one GeoTIFF per date:
+   3 bands P(L), P(D), P(F) x 254 (uint8, 255 = nodata). `fine = TRUE` for 0.4 m (4 times longer).
+3. `cia_pheno_crowns_from_maps()` labels the crowns from the cells of the maps inside them: useful for crowns drawn
+   after the maps, but a little less reliable for D and DL than step 1, which reads the whole crown.
 
-| | `mode = "legacy_norm"` | `mode = "v2"` (default) |
+Without R, on a GPU server or a cluster: `python -m canobsia call pheno maps ...`, and `shard = "i/n"` to share the
+mosaics between jobs ([tutorial](vignettes/Phenophases.Rmd)).
+
+## What you get
+
+```
+PHENO/
+  pheno_crowns.xlsx             one sheet per site (rows: crowns, columns: dates, cells L; D; F; L/D;),
+                                sheet "probabilites" (one row per crown x date), sheet "lisez-moi"
+  pheno_crowns_features/        DINOv3 features of the crowns, one Parquet file per mosaic (reused)
+  maps/
+    <mosaic>_pheno.tif          P_L, P_D, P_F at 0.8 m, one file per date, with overviews
+    _work/                      pass 1 of the maps (deleted at the end unless keep_work = TRUE)
+  pheno_crowns_maps.csv         one row per crown x date: shares of D, F and L cells, label
+```
+
+## Functions
+
+| Group | Function | What it does |
 |---|---|---|
-| Use | apply the current deciduousness regression, trained on these features | new analyses, regression to be retrained |
-| Blending of overlapping tiles | weighted **sum** (uint8 counter truncates the Gaussian weights) | weighted **mean** |
-| Input of DINOv2 | 0-255 values then ImageNet mean x 255 / std x 255 | 0-1 then ImageNet mean / std |
-| Scale of the values | min-max per mosaic over the 384 bands, uint8 | physical units, same for all mosaics (int16 x 1/500, or float32) |
-| Position of the tokens | first token row one patch (14 px) too high | exact |
-| Nodata | none | alpha band / nodata / black pixels |
-| Memory | whole map in RAM | rolling buffer (strips) |
-| Output | `<mosaic>_feat.tif` | `<mosaic>_feat_v2.tif` |
-| Extra dependency | torchgeo >= 0.5, < 0.8 | none |
+| Installation | `cia_setup()` | installs the Python environment of canobsIA |
+| | `cia_selftest()` | self-test of the Python environment |
+| | `cia_info()` | versions of the Python environment, GPU |
+| | `cia_config()` | configuration saved by `cia_setup()` |
+| | `cia_download_weights()` | saves the weights of backbones for computers without internet |
+| | `cia_openmp_report()` | diagnosis of the OpenMP runtimes (OMP: Error #15) |
+| Mosaics | `cia_list_mosaics()` | lists the orthomosaics of folders, with their dates and grids |
+| | `cia_crop_mosaic()` | crop of a small area of a mosaic, for tests |
+| **Phenophases** | `cia_models()` | phenophase models stored in the package, with their F1 |
+| | `cia_pheno_crowns()` | phenophase of every crown and date (Excel or CSV) |
+| | `cia_pheno_maps()` | maps of the probabilities of L, D and F (masks, fine grid, shards) |
+| | `cia_pheno_crowns_from_maps()` | phenophase of crowns read on the maps |
+| Feature maps | `cia_features()` | feature maps (DINOv2 / DINOv3 tokens) of orthomosaics |
+| | `cia_backbones()` | vision models available |
+| | `cia_compare()` | compares configurations before a large computation |
+| | `cia_benchmark()` | test bench of the feature maps on a real mosaic |
+| Deciduousness (first model of DL_pheno) | `cia_predict_deciduousness()` | maps of deciduousness from feature maps |
+| | `cia_coefs()` | coefficient sets of the deciduousness regression |
+| Training data | `cia_crowns_table()` | attribute table of the crowns |
+| | `cia_stratify()` | stratified selection of crowns |
+| | `cia_sample_pixels()` | fixed sample of pixels in each crown |
+| | `cia_extract()` | features of pixels or crowns over series of mosaics (Parquet) |
+| | `cia_extract_status()` | state of the extraction runs of a folder |
+| | `cia_read_crowns()` | reads the features written by `cia_extract()` |
 
-`mode = "legacy_norm"` reproduces the current `feature_maps_gen.py` of DL_pheno (version of 2026-12-15, same values,
-except a band along the east edge of the mosaic, as that of 2026-11-26 on which the regression of H. Tulet was
-trained). `mode = "legacy"` reproduces its version of
-2026-11-30, where the tiles went raw to DINOv2 (almost all the bands are 0 after the min-max): kept only to reproduce
-maps made with that version. The three versions are checked by tests (`inst/python/tests/test_features_legacy.py`)
-that run the original scripts (`legacy/DL_pheno`, `legacy/DL_pheno_versions`) and the port on the same mosaics, and
-require identical files.
+Each function has its help page: `?cia_pheno_maps`, or `help(package = "canobsIA")`.
 
-## Backbones
+## Documentation
 
-`cia_backbones()` lists the vision models: DINOv2 (ViT-S/B/L 14, with or without registers), DINOv2 ViT-B/14 reg4
-fine-tuned on plants by Pl@ntNet (PlantCLEF 2024, local weights), DINOv3 (ViT-S/S+/B/L 16 on web images, ViT-L/16 on
-satellite images). Every function takes `backbone =`, `tile_size =`, `stride =` and `resolution =` (pixel size seen
-by the model, resampled on the fly). For computers without internet, `cia_download_weights(backbones, dir)` then
-`weights_dir = dir` (or `CANOBSIA_WEIGHTS_DIR`).
+* [Installation](vignettes/Installation-guide.Rmd)
+* [Phenophases of crowns and maps of phenophases](vignettes/Phenophases.Rmd): typical run, Excel output, masks,
+  fine grid, time and disk, GPUs and clusters
+* [The models and how they were trained](vignettes/Models.Rmd)
+* [Feature maps](vignettes/Feature-maps.Rmd): DINOv2 / DINOv3 feature maps, backbones, deciduousness
+* [Training data](vignettes/Training-data.Rmd): features of crowns over series of mosaics, retraining
+* Reference: one help page per function (`help(package = "canobsIA")`, folder [`man/`](man))
 
-`cia_compare(mosaic, out_dir)` compares configurations (backbones, strides) on two crops of a mosaic before a large
-computation: time extrapolated to the whole mosaic, periodic pattern at the stride, sensitivity to the position of
-the tiles, size of the data.
+## Citation
 
-## Training data: features of fixed pixels of tree crowns over series of mosaics
-
-Separate steps, each one writing a file that can be checked before the next one. The commented script
-`inst/scripts/donnees_entrainement.R` (in French) chains them:
-
-```r
-mos <- cia_list_mosaics("//server/WORK/canobs/Bouamir/ORTHO_aligned", from = "2024-01-01")  # headers only
-cr  <- cia_crowns_table("crowns.gpkg")                                  # attributes + areas
-sel <- cia_stratify(cr, by = "tx_sp_lvl", n = 30)                       # strata: species, status...
-cia_sample_pixels("crowns.gpkg", "points.gpkg", id_col = "id", ids = sel$id, n_per_crown = 20)  # fixed pixels
-cia_extract(mos$path, "points.gpkg", "features", id_col = "point_id", keep_cols = "id",
-            backbones = c("dinov2_vits14", "dinov3_vits16"), resolution = 0.05, cache_dir = "D:/cache")
-d <- cia_read_crowns("features/dinov2_vits14")                          # then filtering, in the script
-```
-
-The pixels are drawn once (grid of 1 m inside the crown eroded by 2 m, up to 20 per crown) and take, at every date,
-the features of the cell that contains them: every pixel has a time series. `cia_extract()` writes one Parquet file
-per mosaic and backbone (`point_id, id, date, row, col, x, y, dist_edge, R, G, B, valid_frac, f000...`) without
-writing the feature maps; each mosaic is copied once to `cache_dir` for all the backbones, then deleted. The call can
-be run again after an interruption: what is done is skipped; the parameters of the run (`run.json`: backbone,
-fingerprint of the weights, tile, stride, resolution, precision, points file...) are checked at every restart, so
-that a run never mixes incomparable data. Without R, on a GPU cluster: `python -m canobsia extract ...`
-(see `inst/slurm/extract_array.sh`).
-
-## Development
-
-```bash
-cd inst/python
-PYTHONPATH=. python -P -m pytest tests
-```
-
-```r
-devtools::document()   # man pages from the roxygen comments
-devtools::test()
-```
+Ploton P., Tulet H. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics.
+R package version 0.3.1. <https://github.com/PPierre22/canobsIA>
 
 ## Origin and credits
 
 The deep learning work comes from **DL_pheno**, developed by **Hadrien Tulet** (CIRAD) from 2025 to 2026: feature
-maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned DINOv2, DINOv3, DOFA, Prithvi and
-SkySense backbones, training on the sites of Mbalmayo, Paracou and Bouamir. Its code is kept, with its git history
-and its author, in `legacy/DL_pheno/`, and is reused here with his agreement.
+maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned backbones, training on Mbalmayo,
+Paracou and Bouamir. Its code is kept, with its git history and its author, in `legacy/DL_pheno/`, and is reused
+here with his agreement. The bridge between R and Python (separate process, JSON calls, conda environment) follows
+the design of canobsR (Hugo Leblanc, Hadrien Tulet, Pierre Ploton). Pretrained weights keep their own licences:
+DINOv2, Apache-2.0; DINOv3, DINOv3 License (Meta).
 
-The bridge between R and Python (separate process, JSON calls, conda environment) follows the design of canobsR
-(Hugo Leblanc, Hadrien Tulet, Pierre Ploton).
+## Licence, help
 
-Pretrained weights keep their own licences: DINOv2, Apache-2.0; DINOv3, DINOv3 License (Meta, access on request);
-Prithvi, Apache-2.0; DOFA, see its repository.
-
-## Licence
-
-MIT (see `LICENSE.md`).
+MIT licence (`LICENSE.md`). Questions and bugs: <https://github.com/PPierre22/canobsIA/issues>, with the output of
+`cia_info()`.
