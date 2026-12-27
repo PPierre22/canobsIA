@@ -189,7 +189,7 @@ def crown_means(parquet, id_col, keep_cols=(), min_cells=3, n_features=384):
     from canobsia import extract as _ex
     fc = [f"f{i:03d}" for i in range(n_features)]
     t = _ex.read(parquet, columns=[id_col, *keep_cols, "R", "G", "B", "valid_frac", *fc])
-    t = t[t["valid_frac"] >= 1]
+    t = t[t["valid_frac"] >= 1].copy()         # copy: one block (the reader builds the columns one by one)
     if not len(t):
         return t.iloc[:0]
     R, G, B = (t[c].astype(np.float32).values for c in "RGB")
@@ -455,11 +455,13 @@ def _union_grid(files):
             t = s.transform
             if tr is None:
                 tr, crs = t, s.crs
-            elif abs(t.a - tr.a) > 1e-9 * abs(tr.a) or abs(t.e - tr.e) > 1e-9 * abs(tr.e) or s.crs != crs:
+            # canobsR's aligned mosaics share a grid up to rounding of the pixel size (about 1e-7 relative):
+            # accepted up to 1e-5 relative, i.e. less than 1/16 of a cell over 100 000 pixels
+            elif abs(t.a - tr.a) > 1e-5 * abs(tr.a) or abs(t.e - tr.e) > 1e-5 * abs(tr.e) or s.crs != crs:
                 raise ValueError(f"{os.path.basename(f)}: other pixel size or CRS than the first mosaic: the "
                                  "mosaics of a site must share one grid (ORTHO_aligned of canobsR)")
             ox, oy = (t.c - tr.c) / tr.a, (t.f - tr.f) / tr.e
-            if abs(ox - round(ox)) > 0.01 or abs(oy - round(oy)) > 0.01:
+            if abs(ox - round(ox)) > 0.05 or abs(oy - round(oy)) > 0.05:
                 raise ValueError(f"{os.path.basename(f)}: grid shifted by a fraction of a cell from the first mosaic")
             ext = [min(ext[0], t.c), max(ext[1], t.f), max(ext[2], t.c + s.width * t.a), min(ext[3], t.f + s.height * t.e)]
     import rasterio as _r

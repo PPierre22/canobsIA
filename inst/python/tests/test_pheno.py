@@ -39,10 +39,10 @@ class FakeDino(torch.nn.Module):
 SPEC = BackboneSpec("fake", P, 64, 384, "none", mean=(0, 0, 0), std=(1, 1, 1))
 
 
-def _mosaic(path, cells):
+def _mosaic(path, cells, res=RES, x0=X0):
     img = np.repeat(np.repeat(cells, P, axis=1), P, axis=2)
     with rasterio.open(path, "w", driver="GTiff", width=img.shape[2], height=img.shape[1], count=3, dtype="uint8",
-                       crs="EPSG:32632", transform=from_origin(X0, Y0, RES, RES)) as f:
+                       crs="EPSG:32632", transform=from_origin(x0, Y0, res, res)) as f:
         f.write(img)
 
 
@@ -182,3 +182,24 @@ def test_maps_sharded_passes(setup):
         if f.endswith("_pheno.tif"):
             with rasterio.open(os.path.join(a, f)) as x, rasterio.open(os.path.join(b, f)) as y:
                 np.testing.assert_array_equal(x.read(), y.read())
+
+
+def test_maps_pixel_size_rounding(setup, tmp_path):
+    """Aligned mosaics whose pixel size differs by rounding (1e-6 relative, as seen in canobsR's outputs) are
+    accepted; a grid shifted by half a cell is refused."""
+    d, gp, tmp = setup
+    rng = np.random.default_rng(3)
+    e = tmp_path / "arrondi"
+    e.mkdir()
+    for k, date in enumerate(DATES):
+        _mosaic(str(e / f"{date}_Site_ORTHO.tif"), rng.integers(20, 235, size=(3, 10, 12)).astype(np.uint8),
+                res=RES * (1 + (k % 3) * 1e-6))
+    rep = pheno.maps(str(e), str(tmp / "m_arrondi"), device="cpu", verbose=False)
+    assert all(r["status"] == "done" for r in rep["pass2"])
+    f = tmp_path / "autre"
+    f.mkdir()
+    for k, date in enumerate(DATES):
+        _mosaic(str(f / f"{date}_Site_ORTHO.tif"), rng.integers(20, 235, size=(3, 10, 12)).astype(np.uint8),
+                x0=X0 + (P * RES / 2 if k == 3 else 0))
+    with pytest.raises(ValueError, match="shifted"):
+        pheno.maps(str(f), str(tmp / "m_autre"), device="cpu", verbose=False)
