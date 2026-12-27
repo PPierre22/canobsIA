@@ -83,8 +83,8 @@ for (s in c("Bouamir", "Mbalmayo")) {
        lwd = 1.6, add = TRUE)
   plot(st_geometry(cour[cour$test, ]),  border = col_test,  col = adjustcolor(col_test, 0.55),
        lwd = 1.6, add = TRUE)
-  title(sprintf("%s : %d couronnes d'entraînement, %d de test spatial (blocs du pli %d)", s, pli_test,
-                sum(!cour$test), sum(cour$test)), cex.main = 0.9, font.main = 1)
+  title(sprintf("%s : %d couronnes d'entraînement, %d de test spatial (blocs du pli %d)", s,
+                sum(!cour$test), sum(cour$test), pli_test), cex.main = 0.9, font.main = 1)
   legend("bottomleft", bg = "white", cex = 0.7,
          legend = c("Couronne d'entraînement", "Couronne de test", sprintf("Bloc de test = pli %d (100 m)", pli_test), "Damier de blocs de 100 m"),
          fill = c(adjustcolor(col_train, 0.35), adjustcolor(col_test, 0.55), adjustcolor(col_test, 0.18), "grey60"),
