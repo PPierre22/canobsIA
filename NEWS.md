@@ -1,3 +1,10 @@
+# canobsIA 0.3.2
+
+* `cia_pheno_maps()` : les mosaïques alignées d'un site dont la grille de cellules est décalée d'une fraction de
+  cellule par rapport à la première (coins différents d'un nombre de pixels qui n'est pas un multiple de la taille
+  de patch) ne provoquent plus d'erreur. Elles sont lues à la cellule la plus proche de la grille commune (erreur
+  au plus d'une demi-cellule, 0,4 m), avec un message. Les fichiers de la passe 1 déjà faits restent valables.
+
 # canobsIA 0.3.1
 
 * `cia_pheno_maps(mask =, mask_value =)`: areas left out of the maps (river, rocks...), as in `terra::mask()`;

@@ -452,9 +452,10 @@ def _map_file(out_dir, m, fine):
 
 
 def _union_grid(files):
-    """Common grid (transform, height, width, crs) of rasters of the same pixel size and aligned origins."""
+    """Common grid (transform, height, width, crs) of rasters of the same pixel size, aligned on the first one."""
     import rasterio
     tr, crs, ext = None, None, [np.inf, -np.inf, -np.inf, np.inf]
+    shifted = []
     for f in files:
         with rasterio.open(f) as s:
             t = s.transform
@@ -465,13 +466,23 @@ def _union_grid(files):
             elif abs(t.a - tr.a) > 1e-5 * abs(tr.a) or abs(t.e - tr.e) > 1e-5 * abs(tr.e) or s.crs != crs:
                 raise ValueError(f"{os.path.basename(f)}: other pixel size or CRS than the first mosaic: the "
                                  "mosaics of a site must share one grid (ORTHO_aligned of canobsR)")
+            # the cell grid of a mosaic starts at its own corner: two mosaics whose corners differ by a number of
+            # pixels that is not a multiple of the patch size have cell grids shifted by a fraction of a cell. Such a
+            # mosaic is read at the nearest cell of the common grid (error at most half a cell, 0.4 m at 0.8 m).
             ox, oy = (t.c - tr.c) / tr.a, (t.f - tr.f) / tr.e
-            if abs(ox - round(ox)) > 0.05 or abs(oy - round(oy)) > 0.05:
-                raise ValueError(f"{os.path.basename(f)}: grid shifted by a fraction of a cell from the first mosaic")
+            frac = max(abs(ox - round(ox)), abs(oy - round(oy)))
+            if frac > 0.05:
+                shifted.append((os.path.basename(f), round(frac, 2)))
             ext = [min(ext[0], t.c), max(ext[1], t.f), max(ext[2], t.c + s.width * t.a), min(ext[3], t.f + s.height * t.e)]
+    if shifted:
+        print(f"[canobsia] {len(shifted)} mosaic(s) with a cell grid shifted by a fraction of a cell from the first one "
+              f"(up to {max(v for _, v in shifted):.2f} cell): read at the nearest cell of the first grid", flush=True)
     import rasterio as _r
-    T = _r.Affine(tr.a, 0, ext[0], 0, tr.e, ext[1])
-    return T, int(round((ext[3] - ext[1]) / tr.e)), int(round((ext[2] - ext[0]) / tr.a)), crs
+    # common grid aligned on the first mosaic's cells
+    x0 = tr.c + np.floor((ext[0] - tr.c) / tr.a + 0.5) * tr.a
+    y0 = tr.f + np.floor((ext[1] - tr.f) / tr.e + 0.5) * tr.e
+    T = _r.Affine(tr.a, 0, x0, 0, tr.e, y0)
+    return T, int(round((ext[3] - y0) / tr.e)), int(round((ext[2] - x0) / tr.a)), crs
 
 
 def _read_cells(f, T, r0, c0, h, w):

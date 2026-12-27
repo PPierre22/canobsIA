@@ -18,7 +18,7 @@
 # ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 setwd("C:/R_projects/canobsIA_trainData")
 library(canobsIA)
-stopifnot(packageVersion("canobsIA") >= "0.3.1")
+stopifnot(packageVersion("canobsIA") >= "0.3.2")
 
 dir_mosa <- "D:/IA_train/RGB_mosaics/mbalmayo"
 dir_out  <- "D:/IA_train/cartes_pheno_Mbalmayo"
