@@ -32,7 +32,7 @@ library(ggplot2)
 
 # ── 0. Réglages ──────────────────────────────────────────────────────────────
 
-if (!exists("dir_res")) dir_res <- "D:/IA_train/modele_08c"
+dir_res <- "D:/IA_train/modele_08c"   # fixé ici : 08_entrainement.R définit aussi dir_res
 version <- "LDF_DL"           # découpage en classes retenu
 sans    <- "M0_score"         # sans effet espèce
 avec    <- "M2_espece"        # avec effet espèce
