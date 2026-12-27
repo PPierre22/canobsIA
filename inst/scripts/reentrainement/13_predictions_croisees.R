@@ -19,9 +19,9 @@
 #   aux labels sur toute la communauté.
 #
 #   Modèle « tout combiné » (retenu après les tests de 15_tests_flush.R) :
-#     - niveau A (ridge) : 384 features DINOv3 + 6 indices de couleur de la
-#       cellule (GCC = G/(R+G+B), RCC = R/(R+G+B), luminosité, bruts et
-#       centrés-réduits par mosaïque) ;
+#     - niveau A (ridge) : 384 features DINOv3 + 3 indices de couleur bruts de la
+#       cellule (GCC = G/(R+G+B), RCC = R/(R+G+B), luminosité), sans
+#       normalisation par mosaïque ;
 #     - niveau B (effet espèce + site) : pour chaque étage, moyenne,
 #       écart-type, quantiles 10 % et 90 % des scores de TOUS les points de la
 #       couronne, plus la couleur de la couronne (GCC et RCC moyens, RCC 90 %,
@@ -73,7 +73,7 @@ ratio_L        <- 3
 graine         <- 1
 if (!exists("n_coeurs")) n_coeurs <- if (.Platform$OS.type == "windows") 1 else 2   # 2 au plus : chaque régression prend 3 à 4 Go
 dir.create(dir_res, showWarnings = FALSE, recursive = TRUE)
-vars_couleur <- c("gcc", "rcc", "bri", "z_gcc", "z_rcc", "z_bri")
+vars_couleur <- c("gcc", "rcc", "bri")   # couleurs brutes (pas de normalisation par mosaïque)
 vars_coul_B  <- c("c_gcc", "c_rcc", "c_rcc90", "c_bri", "c_rcc_sd")
 resumes      <- c("m", "sd", "q10", "q90")
 
@@ -112,10 +112,6 @@ sous_ech <- function(lignes, lab) {
 couleurs <- function(t) {
   s <- pmax(t$R + t$G + t$B, 1)
   t$gcc <- t$G / s; t$rcc <- t$R / s; t$bri <- s / 3
-  for (v in c("gcc", "rcc", "bri")) {          # centré-réduit sur la mosaïque (écarts de lumière entre vols)
-    m <- median(t[[v]]); e <- mad(t[[v]]); if (!is.finite(e) || e == 0) e <- sd(t[[v]])
-    t[[paste0("z_", v)]] <- (t[[v]] - m) / e
-  }
   t
 }
 lire <- function(x) {
@@ -160,8 +156,8 @@ if (file.exists(cache1) && identical(readRDS(cache1)$fichiers, sort(basename(fic
     t <- lire(fichiers[i])
     vars <- grep("^f\\d+$", names(t), value = TRUE)
     coul <- t %>% group_by(site, id, date) %>%
-      summarise(c_gcc = mean(z_gcc), c_rcc = mean(z_rcc), c_rcc90 = quantile(z_rcc, 0.9, names = FALSE),
-                c_bri = mean(z_bri), c_rcc_sd = sd(z_rcc), .groups = "drop")
+      summarise(c_gcc = mean(gcc), c_rcc = mean(rcc), c_rcc90 = quantile(rcc, 0.9, names = FALSE),
+                c_bri = mean(bri), c_rcc_sd = sd(rcc), .groups = "drop")
     app <- t[!is.na(t$label), ] %>% group_by(site, id, date) %>% slice_sample(n = max_points) %>% ungroup() %>% as.data.frame()
     if (i %% 20 == 0) message("passe 1 : ", i, " / ", length(fichiers), " (", round(difftime(Sys.time(), t0, units = "mins")), " min)")
     list(meta = app[, c("site", "id", "date", "label", "bloc", "pli_spatial")],

@@ -1,0 +1,60 @@
+{
+ "nom": "tempcnn_pixel",
+ "echelle": "pixel",
+ "version": "1.0",
+ "backbone": "dinov3_vits16",
+ "entrees": "ACP à 64 axes des 384 features DINOv3 (pca_mu, pca_W), puis gcc, rcc, bri bruts de la cellule",
+ "entree_ecart": "log1p(jours depuis l'image précédente, 1re image = 60, borné à 120) / log1p(120)",
+ "couleurs": "par cellule : s = R+G+B, gcc = G/s, rcc = R/s, bri = s/3",
+ "architecture": {
+  "type": "TempCNNp",
+  "avant": 2,
+  "apres": 2,
+  "h": 64,
+  "n_in": 68,
+  "couches": 3,
+  "sorties": [
+   "L",
+   "D",
+   "F"
+  ]
+ },
+ "seuils": {
+  "D": 0.7911144733428954,
+  "F_parmi_nonD": 0.6328556689620005
+ },
+ "regle_point": "D si P(D) > seuil D ; sinon F si P(F)/(1-P(D)) > seuil F ; sinon L",
+ "regle_couronne": {
+  "part_D": 0.1,
+  "part_F": 0.4,
+  "part_L": 0.2,
+  "texte": "F si la part de points F >= part_F ; sinon D-L si part D >= part_D et part L >= part_L ; sinon D si part D >= part_D ; sinon L"
+ },
+ "apprentissage": {
+  "plis_apprentissage": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "pli_validation": 5,
+  "epoques": 9,
+  "points_par_couronne_max": 10,
+  "F1_validation_points": 0.742,
+  "F1_validation_croisee": {
+   "D": 0.788,
+   "F": 0.668,
+   "DL": 0.309
+  },
+  "F1_validation_croisee_note": "F1 des labels de couronne obtenus par la règle de regroupement des cellules"
+ },
+ "auteur": "PPierre22",
+ "extraction": {
+  "resolution": 0.05,
+  "precision": "fp16",
+  "stride": "défaut du backbone (128 px)",
+  "tuile": 512,
+  "min_cellules": 3
+ },
+ "description": "probabilités L, D, F par cellule de 16 x 16 pixels (TempCNN, 2 images avant et 2 après) ; labels de couronne par la part des cellules D, F, L"
+}

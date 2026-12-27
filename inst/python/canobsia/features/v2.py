@@ -102,7 +102,7 @@ def open_input(src, resolution=None, resampling=None):
 
 def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=16, dtype="int16",
             backbone_name="dinov2_vits14", min_valid=0.5, sigma_frac=0.5, precision="fp32", stats=None,
-            verbose=True, resolution=None, resampling=None, sinks=()):
+            verbose=True, resolution=None, resampling=None, sinks=(), shift=None):
     """
     Feature map of one mosaic, written to out_file (GeoTIFF) and/or given strip by strip to `sinks`.
     Returns out_file.
@@ -113,6 +113,8 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
         optionally rgb(r0, mean colour (3, n, Wc), fraction of valid pixels (n, Wc)); e.g. the extraction of the
         cells of tree crowns (canobsia.extract), which avoids writing the feature map.
     stats: optional dict, filled with the times of reading, model and blending (seconds), tiles and peak GPU memory.
+    shift: optional (dx, dy) in pixels of the grid seen by the model: the mosaic is read from an origin moved by dx
+        pixels to the right and dy pixels down (used for grids finer than the patch, canobsia.pheno.maps).
     """
     import time
     import torch
@@ -148,6 +150,12 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
     progress = Progress()
     with rasterio.open(mosaic) as src0:
         src, resampled = open_input(src0, resolution, resampling)
+        src_res = src
+        if shift and any(shift):
+            from rasterio.vrt import WarpedVRT
+            t_, (dx_, dy_) = src.transform, shift
+            src = WarpedVRT(src, crs=src.crs, width=src.width - dx_, height=src.height - dy_,
+                            transform=rasterio.Affine(t_.a, t_.b, t_.c + dx_ * t_.a, t_.d, t_.e, t_.f + dy_ * t_.e))
         if src.count < 3:
             raise ValueError(f"{mosaic}: {src.count} band(s), an RGB orthomosaic is expected")
         H, W = src.height, src.width
@@ -255,8 +263,10 @@ def compute(mosaic, out_file, model, spec, device="cpu", stride=126, batch_size=
         finally:
             if dst is not None:
                 dst.close()
-            if src is not src0:
+            if src is not src_res:
                 src.close()
+            if src_res is not src0:
+                src_res.close()
     for s_ in sinks:
         s_.close()
     if n_clipped:

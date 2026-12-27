@@ -16,7 +16,7 @@
 #        écart-type, quantiles 10 % et 90 % des scores (un flush est souvent
 #        partiel : quelques branches, pas toute la couronne) ;
 #     2. ajouter des indices de couleur (vert relatif GCC = G/(R+G+B), rouge
-#        relatif RCC, luminosité), bruts et centrés-réduits par mosaïque,
+#        relatif RCC, luminosité), bruts (sans normalisation par mosaïque),
 #        soit à côté des 384 features (niveau A), soit en résumé de couronne
 #        (niveau B) ;
 #     3. agréger les courbes de la communauté avec les probabilités (moyenne
@@ -70,7 +70,7 @@ ratio_L        <- 3
 graine         <- 1
 if (!exists("n_coeurs")) n_coeurs <- if (.Platform$OS.type == "windows") 1 else 2   # 2 au plus : chaque régression prend 3 à 4 Go
 dir.create(dir_res15, showWarnings = FALSE, recursive = TRUE)
-vars_couleur <- c("gcc", "rcc", "bri", "z_gcc", "z_rcc", "z_bri")
+vars_couleur <- c("gcc", "rcc", "bri")   # couleurs brutes (pas de normalisation par mosaïque)
 
 # ── 1. Couples couronne x date ───────────────────────────────────────────────
 
@@ -98,10 +98,6 @@ sous_ech <- function(lignes, lab) {
 couleurs <- function(t) {
   s <- pmax(t$R + t$G + t$B, 1)
   t$gcc <- t$G / s; t$rcc <- t$R / s; t$bri <- s / 3
-  for (v in c("gcc", "rcc", "bri")) {          # centré-réduit sur la mosaïque (écarts de lumière entre vols)
-    m <- median(t[[v]]); e <- mad(t[[v]]); if (!is.finite(e) || e == 0) e <- sd(t[[v]])
-    t[[paste0("z_", v)]] <- (t[[v]] - m) / e
-  }
   t
 }
 lire <- function(x) {
@@ -143,8 +139,8 @@ if (file.exists(cache1) && identical(readRDS(cache1)$fichiers, sort(basename(fic
     t$cle <- paste(t$site, t$id, t$date)
     ech <- t %>% group_by(cle) %>% slice_sample(n = max_points) %>% ungroup() %>% as.data.frame()   # les 5 points (stratégie actuelle)
     coul <- t %>% group_by(site, id, date) %>%
-      summarise(c_gcc = mean(z_gcc), c_rcc = mean(z_rcc), c_rcc90 = quantile(z_rcc, 0.9, names = FALSE),
-                c_bri = mean(z_bri), c_rcc_sd = sd(z_rcc), .groups = "drop")
+      summarise(c_gcc = mean(gcc), c_rcc = mean(rcc), c_rcc90 = quantile(rcc, 0.9, names = FALSE),
+                c_bri = mean(bri), c_rcc_sd = sd(rcc), .groups = "drop")
     app <- ech[!is.na(ech$label), ]
     if (i %% 20 == 0) message("passe 1 : ", i, " / ", length(fichiers), " (", round(difftime(Sys.time(), t0, units = "mins")), " min)")
     list(ech_id = ech$point_id[!duplicated(ech$point_id)], ech_cle = paste(ech$cle, ech$point_id),
