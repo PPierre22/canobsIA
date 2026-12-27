@@ -11,8 +11,8 @@
 #
 #   Pour chaque site, une carte :
 #     - en fond, une mosaïque RGB (allégée pour l'affichage) ;
-#     - le damier de blocs de 100 m en gris clair, les blocs du pli de test
-#       hachurés ;
+#     - le damier de blocs de 100 m en blanc (traits épais), les blocs du pli
+#       de test (pli 2) teintés et bordés d'orange ;
 #     - les couronnes labellisées, colorées selon leur jeu : entraînement
 #       (bleu) ou test spatial (orange).
 #   Si la mosaïque de fond n'est pas trouvée, la carte est faite sans fond.
@@ -76,17 +76,19 @@ for (s in c("Bouamir", "Mbalmayo")) {
          ylim = emprise[c("ymin", "ymax")])
   }
   plot(st_geometry(grille[grille$test, ]), col = adjustcolor(col_test, 0.18), border = NA, add = TRUE)
-  plot(st_geometry(grille), border = "grey80", lwd = 0.8, add = TRUE)
+  # damier en blanc, traits plus épais, pour qu'il se voie sur la mosaïque
+  plot(st_geometry(grille), border = "white", lwd = 1.8, add = TRUE)
+  plot(st_geometry(grille[grille$test, ]), border = col_test, lwd = 2.2, add = TRUE)
   plot(st_geometry(cour[!cour$test, ]), border = col_train, col = adjustcolor(col_train, 0.35),
-       lwd = 0.7, add = TRUE)
+       lwd = 1.6, add = TRUE)
   plot(st_geometry(cour[cour$test, ]),  border = col_test,  col = adjustcolor(col_test, 0.55),
-       lwd = 0.7, add = TRUE)
-  title(sprintf("%s : %d couronnes d'entraînement, %d de test spatial", s,
+       lwd = 1.6, add = TRUE)
+  title(sprintf("%s : %d couronnes d'entraînement, %d de test spatial (blocs du pli %d)", s, pli_test,
                 sum(!cour$test), sum(cour$test)), cex.main = 0.9, font.main = 1)
   legend("bottomleft", bg = "white", cex = 0.7,
-         legend = c("Couronne d'entraînement", "Couronne de test", "Bloc de test (100 m)"),
-         fill = c(adjustcolor(col_train, 0.35), adjustcolor(col_test, 0.55), adjustcolor(col_test, 0.18)),
-         border = c(col_train, col_test, "grey80"))
+         legend = c("Couronne d'entraînement", "Couronne de test", sprintf("Bloc de test = pli %d (100 m)", pli_test), "Damier de blocs de 100 m"),
+         fill = c(adjustcolor(col_train, 0.35), adjustcolor(col_test, 0.55), adjustcolor(col_test, 0.18), "grey60"),
+         border = c(col_train, col_test, col_test, "white"))
   # barre d'échelle de 100 m
   xb <- emprise[["xmax"]] - 140; yb <- emprise[["ymin"]] + 30
   segments(xb, yb, xb + 100, yb, lwd = 3); text(xb + 50, yb, "100 m", pos = 3, cex = 0.7)

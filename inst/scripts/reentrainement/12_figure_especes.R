@@ -32,7 +32,7 @@ library(ggplot2)
 
 # ── 0. Réglages ──────────────────────────────────────────────────────────────
 
-dir_res <- "D:/IA_train/modele_08c"
+if (!exists("dir_res")) dir_res <- "D:/IA_train/modele_08c"
 version <- "LDF_DL"           # découpage en classes retenu
 sans    <- "M0_score"         # sans effet espèce
 avec    <- "M2_espece"        # avec effet espèce
@@ -40,6 +40,8 @@ n_min   <- 15                 # au moins 15 cas du label dans les tests
 
 # ── 1. Prédictions ───────────────────────────────────────────────────────────
 
+if (!exists("figure_seule")) figure_seule <- FALSE   # TRUE : refait les figures depuis especes_metriques.csv
+if (!figure_seule) {
 pred <- read.csv(file.path(dir_res, "predictions_test.csv"), stringsAsFactors = FALSE)
 pred <- pred[pred$version == version & pred$modele_B %in% c(sans, avec), ]
 if (!all(c(sans, avec) %in% pred$modele_B))
@@ -66,6 +68,7 @@ tab <- bind_rows(lapply(c("D", "F"), function(lab) {
 })) %>% filter(n >= n_min)
 
 write.csv(tab, file.path(dir_res, "especes_metriques.csv"), row.names = FALSE)
+} else tab <- read.csv(file.path(dir_res, "especes_metriques.csv"), stringsAsFactors = FALSE, check.names = FALSE)
 
 # ── 3. Figures ───────────────────────────────────────────────────────────────
 
@@ -80,21 +83,23 @@ for (lab in c("D", "F")) {
            mesure = factor(mesure, levels = c("F1", "Précision", "Rappel")),
            effet = factor(ifelse(modele_B == avec, "Avec effet espèce (M2)", "Sans effet espèce (M0)"),
                           levels = c("Sans effet espèce (M0)", "Avec effet espèce (M2)")))
-  g <- ggplot(z, aes(nom, valeur, fill = effet)) +
+  # espèces en ordonnée (à gauche), la meilleure en haut ; une colonne par mesure
+  z <- z %>% mutate(nom = factor(nom, levels = rev(levels(nom))))
+  g <- ggplot(z, aes(valeur, nom, fill = effet)) +
     geom_col(position = position_dodge(0.8), width = 0.75) +
-    facet_grid(mesure ~ ., switch = "y") +
-    scale_fill_manual(values = c("#BBBBBB", "#009E73"), name = NULL) +
-    scale_y_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
+    facet_grid(. ~ mesure) +
+    scale_fill_manual(values = c("#BBBBBB", "#009E73"), name = NULL, guide = guide_legend(reverse = TRUE)) +
+    scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
     labs(x = NULL, y = NULL,
          title = sprintf("Label %s par espèce : ce qu'ajoute l'effet espèce (découpage %s, tests réunis)", lab, version),
          subtitle = sprintf("Espèces avec au moins %d cas de %s dans les tests, triées par F1 avec effet espèce ; n = nombre de cas",
                             n_min, lab)) +
     theme_minimal(base_size = 11) +
-    theme(axis.text.x = element_text(angle = 50, hjust = 1, face = "italic"),
-          strip.placement = "outside", strip.text.y.left = element_text(angle = 0, face = "bold"),
-          legend.position = "top", panel.grid.major.x = element_blank(), panel.grid.minor = element_blank())
+    theme(axis.text.y = element_text(face = "italic"), strip.text = element_text(face = "bold"),
+          legend.position = "top", panel.grid.major.y = element_blank(), panel.grid.minor = element_blank(),
+          panel.spacing.x = unit(1, "lines"))
   ggsave(file.path(dir_res, sprintf("fig_especes_%s.png", lab)), g,
-         width = max(7, 0.38 * length(ordre) + 2.5), height = 7, dpi = 200, bg = "white")
+         width = 9, height = max(5, 0.30 * length(ordre) + 2), dpi = 200, bg = "white")
   cat("Figure", lab, ":", length(ordre), "espèces\n")
 }
 cat("Fait. Figures et tableau dans", dir_res, "\n")
