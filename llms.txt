@@ -158,7 +158,8 @@ the mosaics between jobs
 
 Each function has its help page:
 [`?cia_pheno_maps`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_maps.md),
-or [`help(package = "canobsIA")`](https://rdrr.io/pkg/canobsIA/man).
+or
+[`help(package = "canobsIA")`](https://ppierre22.github.io/canobsIA/reference).
 
 ## Documentation
 
@@ -176,7 +177,7 @@ or [`help(package = "canobsIA")`](https://rdrr.io/pkg/canobsIA/man).
   data](https://ppierre22.github.io/canobsIA/vignettes/Training-data.Rmd):
   features of crowns over series of mosaics, retraining
 - Reference: one help page per function
-  ([`help(package = "canobsIA")`](https://rdrr.io/pkg/canobsIA/man),
+  ([`help(package = "canobsIA")`](https://ppierre22.github.io/canobsIA/reference),
   folder [`man/`](https://ppierre22.github.io/canobsIA/man))
 
 ## Citation
