@@ -14,3 +14,23 @@ outputs/
 *.pkl
 *.pth
 *.pt
+
+# REFERENCE LABELS: CONFIDENTIAL, never on GitHub, even in a private repository.
+# Files of labels, predictions compared with labels, crowns and tables stay on the computer.
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.parquet
+*.rds
+*.RDS
+*.RData
+*.gpkg
+*.shp
+*.dbf
+*.geojson
+*[Ll]abel*.txt
+*[Ll]abel*.json
+*[Ll]abel*.zip
+# the only table of the package (names of the mosaics)
+!/inst/scripts/reentrainement/mosaiques_disponibles.csv

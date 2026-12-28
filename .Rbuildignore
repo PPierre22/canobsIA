@@ -12,3 +12,5 @@
 ^inst/python/tests$
 ^legacy$
 ^pkgdown$
+^man/figures/Mbalmayo.*\.gif$
+^inst/scripts/logo$

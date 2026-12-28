@@ -1,6 +1,8 @@
-# canobsIA
+# canobsIA <a href="https://ppierre22.github.io/canobsIA/"><img src="man/figures/logo.gif" align="right" width="200" alt="canobsIA website" /></a>
 
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE.md)
+
+**Website: <https://ppierre22.github.io/canobsIA/>** ([tutorials](https://ppierre22.github.io/canobsIA/articles/index.html), [list of the functions](https://ppierre22.github.io/canobsIA/reference/index.html))
 
 **Phenophases of every tree crown, and maps of phenophases, from the time series of drone orthomosaics of
 forest canopies.**
@@ -48,8 +50,13 @@ canobsIA::cia_info()       # versions, GPU seen or not
 
 `cia_setup()` reuses the conda installed by `canobsR::canobs_setup()` if there is one. DINOv3 is downloaded at
 first use (Hugging Face); for computers without internet, `cia_download_weights()`. An NVIDIA GPU is strongly
-advised: about 2 s per hectare and date on a laptop GPU (RTX 2000 Ada, 8 GB). Details: [installation
-guide](vignettes/Installation-guide.Rmd).
+advised: about 2 s per hectare and date on a laptop GPU (RTX 2000 Ada, 8 GB).
+
+The phenophase models of the package read the features of DINOv3 (ViT-S/16). The features of other vision models can
+also be computed and extracted if needed, with the argument `backbone` of `cia_features()` (feature maps) and
+`backbones` of `cia_extract()` (features of crowns or pixels): DINOv2, larger versions of DINOv3, models fine-tuned on
+plants or on satellite images. `cia_backbones()` lists them. Details: [installation
+guide](https://ppierre22.github.io/canobsIA/articles/Installation-guide.html).
 
 ## A typical run
 
@@ -83,7 +90,13 @@ q <- cia_pheno_crowns_from_maps(file.path(out, "maps"), crowns, file.path(out, "
    after the maps, but a little less reliable for D and DL than step 1, which reads the whole crown.
 
 Without R, on a GPU server or a cluster: `python -m canobsia call pheno maps ...`, and `shard = "i/n"` to share the
-mosaics between jobs ([tutorial](vignettes/Phenophases.Rmd)).
+mosaics between jobs ([tutorial](https://ppierre22.github.io/canobsIA/articles/Phenophases.html)).
+
+The result on a small area of Mbalmayo (Cameroon), from December 2024 to May 2025: the orthomosaic of each date (top)
+and the map of phenophases made by `cia_pheno_maps()` (bottom). Green: leafy (L); red: leafless (D); blue: flush (F);
+the dark areas are those where the model hesitates.
+
+![Orthomosaics and maps of phenophases of a small area of Mbalmayo, 12 dates](man/figures/Mbalmayo_polygone_01.gif)
 
 ## What you get
 
@@ -102,49 +115,53 @@ PHENO/
 
 | Group | Function | What it does |
 |---|---|---|
-| Installation | `cia_setup()` | installs the Python environment of canobsIA |
-| | `cia_selftest()` | self-test of the Python environment |
-| | `cia_info()` | versions of the Python environment, GPU |
-| | `cia_config()` | configuration saved by `cia_setup()` |
-| | `cia_download_weights()` | saves the weights of backbones for computers without internet |
-| | `cia_openmp_report()` | diagnosis of the OpenMP runtimes (OMP: Error #15) |
-| Mosaics | `cia_list_mosaics()` | lists the orthomosaics of folders, with their dates and grids |
-| | `cia_crop_mosaic()` | crop of a small area of a mosaic, for tests |
-| **Phenophases** | `cia_models()` | phenophase models stored in the package, with their F1 |
-| | `cia_pheno_crowns()` | phenophase of every crown and date (Excel or CSV) |
-| | `cia_pheno_maps()` | maps of the probabilities of L, D and F (masks, fine grid, shards) |
-| | `cia_pheno_crowns_from_maps()` | phenophase of crowns read on the maps |
-| Feature maps | `cia_features()` | feature maps (DINOv2 / DINOv3 tokens) of orthomosaics |
-| | `cia_backbones()` | vision models available |
-| | `cia_compare()` | compares configurations before a large computation |
-| | `cia_benchmark()` | test bench of the feature maps on a real mosaic |
-| Deciduousness (first model of DL_pheno) | `cia_predict_deciduousness()` | maps of deciduousness from feature maps |
-| | `cia_coefs()` | coefficient sets of the deciduousness regression |
-| Training data | `cia_crowns_table()` | attribute table of the crowns |
-| | `cia_stratify()` | stratified selection of crowns |
-| | `cia_sample_pixels()` | fixed sample of pixels in each crown |
-| | `cia_extract()` | features of pixels or crowns over series of mosaics (Parquet) |
-| | `cia_extract_status()` | state of the extraction runs of a folder |
-| | `cia_read_crowns()` | reads the features written by `cia_extract()` |
+| Installation | [`cia_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_setup.html) | installs the Python environment of canobsIA |
+| | [`cia_selftest()`](https://ppierre22.github.io/canobsIA/reference/cia_selftest.html) | self-test of the Python environment |
+| | [`cia_info()`](https://ppierre22.github.io/canobsIA/reference/cia_info.html) | versions of the Python environment, GPU |
+| | [`cia_config()`](https://ppierre22.github.io/canobsIA/reference/cia_config.html) | configuration saved by `cia_setup()` |
+| | [`cia_download_weights()`](https://ppierre22.github.io/canobsIA/reference/cia_download_weights.html) | saves the weights of backbones for computers without internet |
+| | [`cia_openmp_report()`](https://ppierre22.github.io/canobsIA/reference/cia_openmp_report.html) | diagnosis of the OpenMP runtimes (OMP: Error #15) |
+| Mosaics | [`cia_list_mosaics()`](https://ppierre22.github.io/canobsIA/reference/cia_list_mosaics.html) | lists the orthomosaics of folders, with their dates and grids |
+| | [`cia_crop_mosaic()`](https://ppierre22.github.io/canobsIA/reference/cia_crop_mosaic.html) | crop of a small area of a mosaic, for tests |
+| **Phenophases** | [`cia_models()`](https://ppierre22.github.io/canobsIA/reference/cia_models.html) | phenophase models stored in the package, with their F1 |
+| | [`cia_pheno_crowns()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns.html) | phenophase of every crown and date (Excel or CSV) |
+| | [`cia_pheno_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_maps.html) | maps of the probabilities of L, D and F (masks, fine grid, shards) |
+| | [`cia_pheno_crowns_from_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns_from_maps.html) | phenophase of crowns read on the maps |
+| Feature maps | [`cia_features()`](https://ppierre22.github.io/canobsIA/reference/cia_features.html) | feature maps (DINOv2 / DINOv3 tokens) of orthomosaics |
+| | [`cia_backbones()`](https://ppierre22.github.io/canobsIA/reference/cia_backbones.html) | vision models available |
+| | [`cia_compare()`](https://ppierre22.github.io/canobsIA/reference/cia_compare.html) | compares configurations before a large computation |
+| | [`cia_benchmark()`](https://ppierre22.github.io/canobsIA/reference/cia_benchmark.html) | test bench of the feature maps on a real mosaic |
+| Deciduousness (first model of DL_pheno) | [`cia_predict_deciduousness()`](https://ppierre22.github.io/canobsIA/reference/cia_predict_deciduousness.html) | maps of deciduousness from feature maps |
+| | [`cia_coefs()`](https://ppierre22.github.io/canobsIA/reference/cia_coefs.html) | coefficient sets of the deciduousness regression |
+| Training data | [`cia_crowns_table()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_table.html) | attribute table of the crowns |
+| | [`cia_stratify()`](https://ppierre22.github.io/canobsIA/reference/cia_stratify.html) | stratified selection of crowns |
+| | [`cia_sample_pixels()`](https://ppierre22.github.io/canobsIA/reference/cia_sample_pixels.html) | fixed sample of pixels in each crown |
+| | [`cia_extract()`](https://ppierre22.github.io/canobsIA/reference/cia_extract.html) | features of pixels or crowns over series of mosaics (Parquet) |
+| | [`cia_extract_status()`](https://ppierre22.github.io/canobsIA/reference/cia_extract_status.html) | state of the extraction runs of a folder |
+| | [`cia_read_crowns()`](https://ppierre22.github.io/canobsIA/reference/cia_read_crowns.html) | reads the features written by `cia_extract()` |
 
-Each function has its help page: `?cia_pheno_maps`, or `help(package = "canobsIA")`.
+Each function links to its help page, on the [reference page](https://ppierre22.github.io/canobsIA/reference/index.html) of the website; the same
+pages open in R with `?cia_pheno_maps` or `help(package = "canobsIA")`.
 
 ## Documentation
 
-* [Installation](vignettes/Installation-guide.Rmd)
-* [Phenophases of crowns and maps of phenophases](vignettes/Phenophases.Rmd): typical run, Excel output, masks,
+* [Installation](https://ppierre22.github.io/canobsIA/articles/Installation-guide.html)
+* [Phenophases of crowns and maps of phenophases](https://ppierre22.github.io/canobsIA/articles/Phenophases.html): typical run, Excel output, masks,
   fine grid, time and disk, GPUs and clusters
-* [The models and how they were trained](vignettes/Models.Rmd)
-* [Feature maps](vignettes/Feature-maps.Rmd): DINOv2 / DINOv3 feature maps, backbones, deciduousness
-* [Training data](vignettes/Training-data.Rmd): features of crowns over series of mosaics, retraining
-* Reference: one help page per function (`help(package = "canobsIA")`, folder [`man/`](man))
+* [The models and how they were trained](https://ppierre22.github.io/canobsIA/articles/Models.html)
+* [Feature maps](https://ppierre22.github.io/canobsIA/articles/Feature-maps.html): DINOv2 / DINOv3 feature maps, backbones, deciduousness
+* [Training data](https://ppierre22.github.io/canobsIA/articles/Training-data.html): features of crowns over series of mosaics, retraining
+* [Reference](https://ppierre22.github.io/canobsIA/reference/index.html): the list of all the functions, with one help page per function
 
 ## Citation
 
-Ploton P., Tulet H. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics.
-R package version 0.3.1. <https://github.com/PPierre22/canobsIA>
+Ploton P., Tulet H., Besson N. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics.
+R package version 0.3.3. <https://github.com/PPierre22/canobsIA>
 
 ## Origin and credits
+
+All the reference labels that the phenophase models were trained on were made by **Ninon Besson**. They are
+confidential and are not distributed with the package (see [Training data](https://ppierre22.github.io/canobsIA/articles/Training-data.html)).
 
 The deep learning work comes from **DL_pheno**, developed by **Hadrien Tulet** (CIRAD) from 2025 to 2026: feature
 maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned backbones, training on Mbalmayo,

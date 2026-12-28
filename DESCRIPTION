@@ -1,11 +1,13 @@
 Package: canobsIA
 Title: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories
-Version: 0.3.2
-Date: 2026-12-27
+Version: 0.3.3
+Date: 2026-12-28
 Authors@R: c(
     person("Pierre", "Ploton", email = "p.ploton@gmail.com", role = c("aut", "cre")),
     person("Hadrien", "Tulet", role = "aut",
            comment = "Author of DL_pheno, from which the deep learning code comes"),
+    person("Ninon", "Besson", role = c("aut", "dtc"),
+           comment = "Author of all the reference labels of phenophases"),
     person("Hugo", "Leblanc", role = "ctb",
            comment = "Design of the R / Python bridge, taken from canobsR"))
 Description: Deep learning analyses of the RGB orthomosaics produced by 'canobsR' for the canobs drone
