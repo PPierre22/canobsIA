@@ -5,13 +5,20 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories • canobsIA</title>
+<!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
+<link rel="icon" type="”image/svg+xml”" href="favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" sizes="any" href="favicon.ico">
+<link rel="manifest" href="site.webmanifest">
 <script src="lightswitch.js"></script><script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories">
+<script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
+<meta property="og:title" content="Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories">
 <meta name="description" content="Deep learning analyses of the RGB orthomosaics produced by canobsR for the canobs drone observatories (&lt;https://www.canobs.net&gt;): feature maps computed with vision foundation models (DINOv2, DINOv3), and, from them, crown deciduousness and phenophases (leafy, leafless, flush, partly leafless) of every crown and date of a series of mosaics, or maps of their probabilities. The computations are done by canobsia, a Python package shipped with canobsIA and run in a separate conda environment that cia_setup() installs (torch, timm), kept apart from the lighter environment of canobsR.">
 <meta property="og:description" content="Deep learning analyses of the RGB orthomosaics produced by canobsR for the canobs drone observatories (&lt;https://www.canobs.net&gt;): feature maps computed with vision foundation models (DINOv2, DINOv3), and, from them, crown deciduousness and phenophases (leafy, leafless, flush, partly leafless) of every crown and date of a series of mosaics, or maps of their probabilities. The computations are done by canobsia, a Python package shipped with canobsIA and run in a separate conda environment that cia_setup() installs (torch, timm), kept apart from the lighter environment of canobsR.">
+<meta property="og:image" content="https://ppierre22.github.io/canobsIA/logo.png">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -21,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="index.html">canobsIA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,9 +71,13 @@
 </nav><div class="container template-home">
 <div class="row">
   <main id="main" class="col-md-9"><div class="section level1">
-<div class="page-header"><h1 id="canobsia">canobsIA<a class="anchor" aria-label="anchor" href="#canobsia"></a>
-</h1></div>
+<div class="page-header">
+<img src="logo.png" class="logo" alt=""><h1 id="canobsia-">canobsIA 
+<a class="anchor" aria-label="anchor" href="#canobsia-"></a>
+</h1>
+</div>
 <p><a href="LICENSE.html"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="Licence MIT"></a></p>
+<p><strong>Website: <a href="https://ppierre22.github.io/canobsIA/" class="uri">https://ppierre22.github.io/canobsIA/</a></strong> (<a href="https://ppierre22.github.io/canobsIA/articles/index.html">tutorials</a>, <a href="https://ppierre22.github.io/canobsIA/reference/index.html">list of the functions</a>)</p>
 <p><strong>Phenophases of every tree crown, and maps of phenophases, from the time series of drone orthomosaics of forest canopies.</strong></p>
 <p>canobsIA takes the series of orthomosaics made by <a href="https://github.com/umr-amap/canobsR" class="external-link">canobsR</a> for the <a href="https://www.canobs.net" class="external-link">canobs</a> drone observatories (RGB flights over the same canopy every two weeks, for years) and predicts, with a vision foundation model (DINOv3) and a small temporal network (TempCNN), the phenophase of the canopy at every date: <strong>L</strong> leafy, <strong>D</strong> leafless, <strong>F</strong> flush (new leaves), and, for tree crowns, <strong>DL</strong> partly leafless (written <code>L/D</code> in the files of reference labels).</p>
 <div class="section level2">
@@ -128,7 +139,8 @@
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_setup.html">cia_setup</a></span><span class="op">(</span><span class="op">)</span>      <span class="co"># Python environment "canobsia": torch (CUDA if an NVIDIA GPU is found), timm</span></span>
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_selftest.html">cia_selftest</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># checks the environment, at any time</span></span>
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_info.html">cia_info</a></span><span class="op">(</span><span class="op">)</span>       <span class="co"># versions, GPU seen or not</span></span></code></pre></div>
-<p><code><a href="reference/cia_setup.html">cia_setup()</a></code> reuses the conda installed by <code><a href="https://umr-amap.github.io/canobsR/reference/canobs_setup.html" class="external-link">canobsR::canobs_setup()</a></code> if there is one. DINOv3 is downloaded at first use (Hugging Face); for computers without internet, <code><a href="reference/cia_download_weights.html">cia_download_weights()</a></code>. An NVIDIA GPU is strongly advised: about 2 s per hectare and date on a laptop GPU (RTX 2000 Ada, 8 GB). Details: <a href="vignettes/Installation-guide.Rmd">installation guide</a>.</p>
+<p><code><a href="reference/cia_setup.html">cia_setup()</a></code> reuses the conda installed by <code><a href="https://umr-amap.github.io/canobsR/reference/canobs_setup.html" class="external-link">canobsR::canobs_setup()</a></code> if there is one. DINOv3 is downloaded at first use (Hugging Face); for computers without internet, <code><a href="reference/cia_download_weights.html">cia_download_weights()</a></code>. An NVIDIA GPU is strongly advised: about 2 s per hectare and date on a laptop GPU (RTX 2000 Ada, 8 GB).</p>
+<p>The phenophase models of the package read the features of DINOv3 (ViT-S/16). The features of other vision models can also be computed and extracted if needed, with the argument <code>backbone</code> of <code><a href="reference/cia_features.html">cia_features()</a></code> (feature maps) and <code>backbones</code> of <code><a href="reference/cia_extract.html">cia_extract()</a></code> (features of crowns or pixels): DINOv2, larger versions of DINOv3, models fine-tuned on plants or on satellite images. <code><a href="reference/cia_backbones.html">cia_backbones()</a></code> lists them. Details: <a href="https://ppierre22.github.io/canobsIA/articles/Installation-guide.html">installation guide</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="a-typical-run">A typical run<a class="anchor" aria-label="anchor" href="#a-typical-run"></a>
@@ -158,7 +170,11 @@
 <li>
 <code><a href="reference/cia_pheno_crowns_from_maps.html">cia_pheno_crowns_from_maps()</a></code> labels the crowns from the cells of the maps inside them: useful for crowns drawn after the maps, but a little less reliable for D and DL than step 1, which reads the whole crown.</li>
 </ol>
-<p>Without R, on a GPU server or a cluster: <code>python -m canobsia call pheno maps ...</code>, and <code>shard = "i/n"</code> to share the mosaics between jobs (<a href="vignettes/Phenophases.Rmd">tutorial</a>).</p>
+<p>Without R, on a GPU server or a cluster: <code>python -m canobsia call pheno maps ...</code>, and <code>shard = "i/n"</code> to share the mosaics between jobs (<a href="https://ppierre22.github.io/canobsIA/articles/Phenophases.html">tutorial</a>).</p>
+<p>The result on a small area of Mbalmayo (Cameroon), from December 2024 to May 2025: the orthomosaic of each date (top) and the map of phenophases made by <code><a href="reference/cia_pheno_maps.html">cia_pheno_maps()</a></code> (bottom). Green: leafy (L); red: leafless (D); blue: flush (F); the dark areas are those where the model hesitates.</p>
+<div class="float">
+<img src="reference/figures/Mbalmayo_polygone_01.gif" alt="Orthomosaics and maps of phenophases of a small area of Mbalmayo, 12 dates"><div class="figcaption">Orthomosaics and maps of phenophases of a small area of Mbalmayo, 12 dates</div>
+</div>
 </div>
 <div class="section level2">
 <h2 id="what-you-get">What you get<a class="anchor" aria-label="anchor" href="#what-you-get"></a>
@@ -189,153 +205,155 @@
 <tbody>
 <tr>
 <td>Installation</td>
-<td><code><a href="reference/cia_setup.html">cia_setup()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_setup.html"><code>cia_setup()</code></a></td>
 <td>installs the Python environment of canobsIA</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_selftest.html">cia_selftest()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_selftest.html"><code>cia_selftest()</code></a></td>
 <td>self-test of the Python environment</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_info.html">cia_info()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_info.html"><code>cia_info()</code></a></td>
 <td>versions of the Python environment, GPU</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_config.html">cia_config()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_config.html"><code>cia_config()</code></a></td>
 <td>configuration saved by <code><a href="reference/cia_setup.html">cia_setup()</a></code>
 </td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_download_weights.html">cia_download_weights()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_download_weights.html"><code>cia_download_weights()</code></a></td>
 <td>saves the weights of backbones for computers without internet</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_openmp_report.html">cia_openmp_report()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_openmp_report.html"><code>cia_openmp_report()</code></a></td>
 <td>diagnosis of the OpenMP runtimes (OMP: Error #15)</td>
 </tr>
 <tr>
 <td>Mosaics</td>
-<td><code><a href="reference/cia_list_mosaics.html">cia_list_mosaics()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_list_mosaics.html"><code>cia_list_mosaics()</code></a></td>
 <td>lists the orthomosaics of folders, with their dates and grids</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_crop_mosaic.html">cia_crop_mosaic()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_crop_mosaic.html"><code>cia_crop_mosaic()</code></a></td>
 <td>crop of a small area of a mosaic, for tests</td>
 </tr>
 <tr>
 <td><strong>Phenophases</strong></td>
-<td><code><a href="reference/cia_models.html">cia_models()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_models.html"><code>cia_models()</code></a></td>
 <td>phenophase models stored in the package, with their F1</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_pheno_crowns.html">cia_pheno_crowns()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns.html"><code>cia_pheno_crowns()</code></a></td>
 <td>phenophase of every crown and date (Excel or CSV)</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_pheno_maps.html">cia_pheno_maps()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_pheno_maps.html"><code>cia_pheno_maps()</code></a></td>
 <td>maps of the probabilities of L, D and F (masks, fine grid, shards)</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_pheno_crowns_from_maps.html">cia_pheno_crowns_from_maps()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns_from_maps.html"><code>cia_pheno_crowns_from_maps()</code></a></td>
 <td>phenophase of crowns read on the maps</td>
 </tr>
 <tr>
 <td>Feature maps</td>
-<td><code><a href="reference/cia_features.html">cia_features()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_features.html"><code>cia_features()</code></a></td>
 <td>feature maps (DINOv2 / DINOv3 tokens) of orthomosaics</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_backbones.html">cia_backbones()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_backbones.html"><code>cia_backbones()</code></a></td>
 <td>vision models available</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_compare.html">cia_compare()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_compare.html"><code>cia_compare()</code></a></td>
 <td>compares configurations before a large computation</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_benchmark.html">cia_benchmark()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_benchmark.html"><code>cia_benchmark()</code></a></td>
 <td>test bench of the feature maps on a real mosaic</td>
 </tr>
 <tr>
 <td>Deciduousness (first model of DL_pheno)</td>
-<td><code><a href="reference/cia_predict_deciduousness.html">cia_predict_deciduousness()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_predict_deciduousness.html"><code>cia_predict_deciduousness()</code></a></td>
 <td>maps of deciduousness from feature maps</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_coefs.html">cia_coefs()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_coefs.html"><code>cia_coefs()</code></a></td>
 <td>coefficient sets of the deciduousness regression</td>
 </tr>
 <tr>
 <td>Training data</td>
-<td><code><a href="reference/cia_crowns_table.html">cia_crowns_table()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_crowns_table.html"><code>cia_crowns_table()</code></a></td>
 <td>attribute table of the crowns</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_stratify.html">cia_stratify()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_stratify.html"><code>cia_stratify()</code></a></td>
 <td>stratified selection of crowns</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_sample_pixels.html">cia_sample_pixels()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_sample_pixels.html"><code>cia_sample_pixels()</code></a></td>
 <td>fixed sample of pixels in each crown</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_extract.html">cia_extract()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_extract.html"><code>cia_extract()</code></a></td>
 <td>features of pixels or crowns over series of mosaics (Parquet)</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_extract_status.html">cia_extract_status()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_extract_status.html"><code>cia_extract_status()</code></a></td>
 <td>state of the extraction runs of a folder</td>
 </tr>
 <tr>
 <td></td>
-<td><code><a href="reference/cia_read_crowns.html">cia_read_crowns()</a></code></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_read_crowns.html"><code>cia_read_crowns()</code></a></td>
 <td>reads the features written by <code><a href="reference/cia_extract.html">cia_extract()</a></code>
 </td>
 </tr>
 </tbody>
 </table>
-<p>Each function has its help page: <code><a href="reference/cia_pheno_maps.html">?cia_pheno_maps</a></code>, or <code><a href="https://ppierre22.github.io/canobsIA/reference">help(package = "canobsIA")</a></code>.</p>
+<p>Each function links to its help page, on the <a href="https://ppierre22.github.io/canobsIA/reference/index.html">reference page</a> of the website; the same pages open in R with <code><a href="reference/cia_pheno_maps.html">?cia_pheno_maps</a></code> or <code><a href="https://ppierre22.github.io/canobsIA/reference">help(package = "canobsIA")</a></code>.</p>
 </div>
 <div class="section level2">
 <h2 id="documentation">Documentation<a class="anchor" aria-label="anchor" href="#documentation"></a>
 </h2>
 <ul>
-<li><a href="vignettes/Installation-guide.Rmd">Installation</a></li>
+<li><a href="https://ppierre22.github.io/canobsIA/articles/Installation-guide.html">Installation</a></li>
 <li>
-<a href="vignettes/Phenophases.Rmd">Phenophases of crowns and maps of phenophases</a>: typical run, Excel output, masks, fine grid, time and disk, GPUs and clusters</li>
-<li><a href="vignettes/Models.Rmd">The models and how they were trained</a></li>
+<a href="https://ppierre22.github.io/canobsIA/articles/Phenophases.html">Phenophases of crowns and maps of phenophases</a>: typical run, Excel output, masks, fine grid, time and disk, GPUs and clusters</li>
+<li><a href="https://ppierre22.github.io/canobsIA/articles/Models.html">The models and how they were trained</a></li>
 <li>
-<a href="vignettes/Feature-maps.Rmd">Feature maps</a>: DINOv2 / DINOv3 feature maps, backbones, deciduousness</li>
+<a href="https://ppierre22.github.io/canobsIA/articles/Feature-maps.html">Feature maps</a>: DINOv2 / DINOv3 feature maps, backbones, deciduousness</li>
 <li>
-<a href="vignettes/Training-data.Rmd">Training data</a>: features of crowns over series of mosaics, retraining</li>
-<li>Reference: one help page per function (<code><a href="https://ppierre22.github.io/canobsIA/reference">help(package = "canobsIA")</a></code>, folder <a href="man"><code>man/</code></a>)</li>
+<a href="https://ppierre22.github.io/canobsIA/articles/Training-data.html">Training data</a>: features of crowns over series of mosaics, retraining</li>
+<li>
+<a href="https://ppierre22.github.io/canobsIA/reference/index.html">Reference</a>: the list of all the functions, with one help page per function</li>
 </ul>
 </div>
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
-<p>Ploton P., Tulet H. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics. R package version 0.3.1. <a href="https://github.com/PPierre22/canobsIA" class="external-link uri">https://github.com/PPierre22/canobsIA</a></p>
+<p>Ploton P., Tulet H., Besson N. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics. R package version 0.3.3. <a href="https://github.com/PPierre22/canobsIA" class="external-link uri">https://github.com/PPierre22/canobsIA</a></p>
 </div>
 <div class="section level2">
 <h2 id="origin-and-credits">Origin and credits<a class="anchor" aria-label="anchor" href="#origin-and-credits"></a>
 </h2>
+<p>All the reference labels that the phenophase models were trained on were made by <strong>Ninon Besson</strong>. They are confidential and are not distributed with the package (see <a href="https://ppierre22.github.io/canobsIA/articles/Training-data.html">Training data</a>).</p>
 <p>The deep learning work comes from <strong>DL_pheno</strong>, developed by <strong>Hadrien Tulet</strong> (CIRAD) from 2025 to 2026: feature maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned backbones, training on Mbalmayo, Paracou and Bouamir. Its code is kept, with its git history and its author, in <code>legacy/DL_pheno/</code>, and is reused here with his agreement. The bridge between R and Python (separate process, JSON calls, conda environment) follows the design of canobsR (Hugo Leblanc, Hadrien Tulet, Pierre Ploton). Pretrained weights keep their own licences: DINOv2, Apache-2.0; DINOv3, DINOv3 License (Meta).</p>
 </div>
 <div class="section level2">
@@ -372,6 +390,7 @@
 <ul class="list-unstyled">
 <li>Pierre Ploton <br><small class="roles"> Author, maintainer </small>   </li>
 <li>Hadrien Tulet <br><small class="roles"> Author </small>   </li>
+<li>Ninon Besson <br><small class="roles"> Author, data contributor </small>   </li>
 <li><a href="authors.html">More about authors...</a></li>
 </ul>
 </div>
@@ -383,7 +402,7 @@
 
 
     <footer><div class="pkgdown-footer-left">
-  <p>Developed by Pierre Ploton, Hadrien Tulet.</p>
+  <p>Developed by Pierre Ploton, Hadrien Tulet, Ninon Besson.</p>
 </div>
 
 <div class="pkgdown-footer-right">

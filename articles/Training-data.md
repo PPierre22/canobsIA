@@ -3,6 +3,12 @@
 How the training data of the phenophase models were made, and how to
 make new ones (another site, new reference labels) to retrain them.
 
+The reference labels themselves, all made by Ninon Besson, are
+**confidential**: no file of labels is in the package or in its GitHub
+repository. For a request, write to the maintainer of the package, who
+answers case by case. The steps below apply to your own labels as well;
+keep them outside the folder of the repository.
+
 ## Features of fixed pixels of tree crowns over series of mosaics
 
 Separate steps, each one writing a file that can be checked before the

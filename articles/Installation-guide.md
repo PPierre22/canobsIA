@@ -38,6 +38,16 @@ other Python installations.
 Disk space: about 6 GB for the environment with the CUDA build of torch
 (2 GB with the CPU build).
 
+DINOv3 ViT-S/16 is the vision model used by the phenophase models of the
+package.
+[`cia_features()`](https://ppierre22.github.io/canobsIA/reference/cia_features.md)
+and
+[`cia_extract()`](https://ppierre22.github.io/canobsIA/reference/cia_extract.md)
+can compute the features of other vision models, listed by
+[`cia_backbones()`](https://ppierre22.github.io/canobsIA/reference/cia_backbones.md);
+the weights of each one are downloaded at its first use (see the
+tutorial “Feature maps”).
+
 ## GPU or CPU
 
 `cia_setup(gpu = "auto")` installs the CUDA build of torch when

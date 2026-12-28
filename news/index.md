@@ -1,5 +1,16 @@
 # Changelog
 
+## canobsIA 0.3.3
+
+- Logo of the package (the tree of canobsR drawn with falling 0s and
+  1s), fixed and animated; script in `inst/scripts/logo/`.
+- README: links to the website for every function and every tutorial,
+  example of maps of phenophases at Mbalmayo, other vision models than
+  DINOv3.
+- Ninon Besson, who made all the reference labels, added to the authors.
+- The reference labels stay out of the repository: `.gitignore` refuses
+  the files of labels, crowns and tables.
+
 ## canobsIA 0.3.2
 
 - [`cia_pheno_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_maps.md)

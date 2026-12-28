@@ -7,6 +7,9 @@
 - **Hadrien Tulet**. Author.  
   Author of DL_pheno, from which the deep learning code comes
 
+- **Ninon Besson**. Author, data contributor.  
+  Author of all the reference labels of phenophases
+
 - **Hugo Leblanc**. Contributor.  
   Design of the R / Python bridge, taken from canobsR
 
@@ -15,14 +18,14 @@
 Source:
 [`DESCRIPTION`](https://github.com/PPierre22/canobsIA/blob/main/DESCRIPTION)
 
-Ploton P, Tulet H (2026). *canobsIA: Deep Learning Analyses of the
-Orthomosaics of the canobs Drone Observatories*. R package version
-0.3.2, <https://github.com/PPierre22/canobsIA>.
+Ploton P, Tulet H, Besson N (2026). *canobsIA: Deep Learning Analyses of
+the Orthomosaics of the canobs Drone Observatories*. R package version
+0.3.3, <https://github.com/PPierre22/canobsIA>.
 
     @Manual{,
       title = {canobsIA: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories},
-      author = {Pierre Ploton and Hadrien Tulet},
+      author = {Pierre Ploton and Hadrien Tulet and Ninon Besson},
       year = {2026},
-      note = {R package version 0.3.2},
+      note = {R package version 0.3.3},
       url = {https://github.com/PPierre22/canobsIA},
     }
