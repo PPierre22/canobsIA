@@ -48,6 +48,11 @@ reference:
   - cia_pheno_crowns
   - cia_pheno_maps
   - cia_pheno_crowns_from_maps
+- title: Tree crowns
+  desc: Crowns drawn on the orthomosaics by CanopyRS (optional, installed apart).
+  contents:
+  - cia_canopyrs_setup
+  - cia_crowns_canopyrs
 - title: Feature maps
   contents:
   - cia_features

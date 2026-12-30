@@ -2,10 +2,12 @@
 
 export(cia_backbones)
 export(cia_benchmark)
+export(cia_canopyrs_setup)
 export(cia_coefs)
 export(cia_compare)
 export(cia_config)
 export(cia_crop_mosaic)
+export(cia_crowns_canopyrs)
 export(cia_crowns_table)
 export(cia_download_weights)
 export(cia_extract)

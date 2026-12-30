@@ -127,6 +127,8 @@ PHENO/
 | | [`cia_pheno_crowns()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns.html) | phenophase of every crown and date (Excel or CSV) |
 | | [`cia_pheno_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_maps.html) | maps of the probabilities of L, D and F (masks, fine grid, shards) |
 | | [`cia_pheno_crowns_from_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns_from_maps.html) | phenophase of crowns read on the maps |
+| Tree crowns (optional) | [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.html) | installs CanopyRS in a folder of its own |
+| | [`cia_crowns_canopyrs()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_canopyrs.html) | draws the visible tree crowns of orthomosaics (CanopyRS) |
 | Feature maps | [`cia_features()`](https://ppierre22.github.io/canobsIA/reference/cia_features.html) | feature maps (DINOv2 / DINOv3 tokens) of orthomosaics |
 | | [`cia_backbones()`](https://ppierre22.github.io/canobsIA/reference/cia_backbones.html) | vision models available |
 | | [`cia_compare()`](https://ppierre22.github.io/canobsIA/reference/cia_compare.html) | compares configurations before a large computation |
@@ -156,7 +158,7 @@ pages open in R with `?cia_pheno_maps` or `help(package = "canobsIA")`.
 ## Citation
 
 Ploton P., Tulet H., Besson N. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics.
-R package version 0.3.3. <https://github.com/PPierre22/canobsIA>
+R package version 0.4.0. <https://github.com/PPierre22/canobsIA>
 
 ## Origin and credits
 
