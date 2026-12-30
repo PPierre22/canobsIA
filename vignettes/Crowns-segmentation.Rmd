@@ -92,6 +92,7 @@ zone/
 ```
 
 An interrupted run is simply started again: the dates already done are not computed again.
+A message `Error in sys.excepthook` at the very end, after the last `ok`, is harmless: the files are complete.
 
 ## Case 2: a new date on a site already processed
 
