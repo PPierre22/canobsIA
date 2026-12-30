@@ -2,6 +2,7 @@
 <url><loc>https://ppierre22.github.io/canobsIA/404.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/LICENSE-text.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/LICENSE.html</loc></url>
+<url><loc>https://ppierre22.github.io/canobsIA/articles/Crowns-segmentation.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/articles/Feature-maps.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/articles/Installation-guide.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/articles/Models.html</loc></url>
@@ -13,11 +14,14 @@
 <url><loc>https://ppierre22.github.io/canobsIA/news/index.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_backbones.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_benchmark.html</loc></url>
+<url><loc>https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_coefs.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_compare.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_config.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_crop_mosaic.html</loc></url>
+<url><loc>https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_crowns_table.html</loc></url>
+<url><loc>https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_download_weights.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_extract.html</loc></url>
 <url><loc>https://ppierre22.github.io/canobsIA/reference/cia_extract_status.html</loc></url>

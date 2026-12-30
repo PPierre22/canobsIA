@@ -1,5 +1,25 @@
 # Changelog
 
+## canobsIA 0.4.0
+
+- [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.md):
+  segmentation of the visible tree crowns of orthomosaics, one
+  GeoPackage per mosaic, with the pretrained models of
+  [CanopyRS](https://github.com/hugobaudchon/CanopyRS) (DINO detector,
+  then SAM 2; `model = "canopyrs"`). CanopyRS is ported to Windows,
+  without compilation.
+- [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.md)
+  installs CanopyRS (code, additional packages, weights: 4 GB) in one
+  folder. Optional: the Python environment of canobsIA is used as it is,
+  never modified.
+- [`cia_crowns_vote()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.md):
+  vote between dates. From the crowns drawn on each mosaic of a site,
+  one GeoPackage with the crowns found again at several dates and their
+  common outline. A date can be added later without computing the others
+  again.
+- New tutorial, *Segmentation of tree crowns*: a new site, then a new
+  date on a site already processed.
+
 ## canobsIA 0.3.3
 
 - Logo of the package (the tree of canobsR drawn with falling 0s and

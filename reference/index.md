@@ -35,6 +35,23 @@ Labels of tree crowns and maps of phenophases.
 - [`cia_pheno_crowns_from_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns_from_maps.md)
   : Phenophase of tree crowns from the maps
 
+## Segmentation of tree crowns
+
+Outlines of the crowns of orthomosaics, with CanopyRS (optional,
+installed apart).
+
+- [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.md)
+  :
+
+  Installs CanopyRS, for
+  [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.md)
+
+- [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.md)
+  : Segmentation of the tree crowns of orthomosaics
+
+- [`cia_crowns_vote()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.md)
+  : Crowns found again at several dates (vote between dates)
+
 ## Feature maps
 
 - [`cia_features()`](https://ppierre22.github.io/canobsIA/reference/cia_features.md)

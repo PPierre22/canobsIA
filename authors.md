@@ -20,12 +20,12 @@ Source:
 
 Ploton P, Tulet H, Besson N (2026). *canobsIA: Deep Learning Analyses of
 the Orthomosaics of the canobs Drone Observatories*. R package version
-0.3.3, <https://github.com/PPierre22/canobsIA>.
+0.4.0, <https://github.com/PPierre22/canobsIA>.
 
     @Manual{,
       title = {canobsIA: Deep Learning Analyses of the Orthomosaics of the canobs Drone Observatories},
       author = {Pierre Ploton and Hadrien Tulet and Ninon Besson},
       year = {2026},
-      note = {R package version 0.3.3},
+      note = {R package version 0.4.0},
       url = {https://github.com/PPierre22/canobsIA},
     }

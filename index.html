@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="index.html">canobsIA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.4.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -42,6 +42,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="articles/Installation-guide.html">Installation</a></li>
     <li><a class="dropdown-item" href="articles/Phenophases.html">Phenophases of crowns and maps of phenophases</a></li>
+    <li><a class="dropdown-item" href="articles/Crowns-segmentation.html">Segmentation of tree crowns</a></li>
     <li><a class="dropdown-item" href="articles/Models.html">The models and how they were trained</a></li>
     <li><a class="dropdown-item" href="articles/Feature-maps.html">Feature maps</a></li>
     <li><a class="dropdown-item" href="articles/Training-data.html">Training data</a></li>
@@ -90,6 +91,8 @@
 <strong>A model trained on the reference labels of the observatories.</strong> 127 764 labelled crown x dates at Bouamir and Mbalmayo; reliability measured by spatial cross-validation (the tested crowns are never seen in training), see the table below.</li>
 <li>
 <strong>Only the images.</strong> The model reads each date with the 2 images before and the 2 after (about +-1 month). It uses neither the date, nor the species, nor the site.</li>
+<li>
+<strong>Segmentation of the tree crowns, if you have none.</strong> <a href="https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html"><code>cia_crowns_segmentation()</code></a> draws the outlines of the visible crowns of an orthomosaic with the pretrained models of <a href="https://github.com/hugobaudchon/CanopyRS" class="external-link">CanopyRS</a>, ported here to Windows (optional, installed apart), and <a href="https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.html"><code>cia_crowns_vote()</code></a> keeps the crowns found again at several dates.</li>
 <li>
 <strong>Made for big series.</strong> GPU, runs that restart where they stopped, work shared between GPUs or the nodes of a cluster (<code>shard</code>), mosaics on network drives (<code>cache_dir</code>), masks of the non-forest areas (river, rocks).</li>
 <li>
@@ -174,6 +177,19 @@
 <p>The result on a small area of Mbalmayo (Cameroon), from December 2024 to May 2025: the orthomosaic of each date (top) and the map of phenophases made by <code><a href="reference/cia_pheno_maps.html">cia_pheno_maps()</a></code> (bottom). Green: leafy (L); red: leafless (D); blue: flush (F); the dark areas are those where the model hesitates.</p>
 <div class="float">
 <img src="reference/figures/Mbalmayo_polygone_01.gif" alt="Orthomosaics and maps of phenophases of a small area of Mbalmayo, 12 dates"><div class="figcaption">Orthomosaics and maps of phenophases of a small area of Mbalmayo, 12 dates</div>
+</div>
+<div class="section level3">
+<h3 id="without-crowns-segmentation">Without crowns: segmentation<a class="anchor" aria-label="anchor" href="#without-crowns-segmentation"></a>
+</h3>
+<p>If the site has no crown polygons yet, <code><a href="reference/cia_crowns_segmentation.html">cia_crowns_segmentation()</a></code> draws those that are visible on each orthomosaic, and <code><a href="reference/cia_crowns_vote.html">cia_crowns_vote()</a></code> keeps those that are found again at several dates. The first one runs <a href="https://github.com/hugobaudchon/CanopyRS" class="external-link">CanopyRS</a> (DINO detector, then SAM 2), which is made for Linux and that canobsIA ported to Windows. The predicted crowns must be checked before they are used as references.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/cia_canopyrs_setup.html">cia_canopyrs_setup</a></span><span class="op">(</span><span class="st">"D:/canopyrs"</span><span class="op">)</span>                 <span class="co"># once: 4 GB in a folder of its own</span></span>
+<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_crowns_segmentation.html">cia_crowns_segmentation</a></span><span class="op">(</span><span class="va">mosaics</span>, <span class="st">"D:/Mbalmayo/crowns"</span>, model <span class="op">=</span> <span class="st">"canopyrs"</span><span class="op">)</span>       <span class="co"># one GeoPackage per date</span></span>
+<span><span class="va">v</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_crowns_vote.html">cia_crowns_vote</a></span><span class="op">(</span><span class="va">s</span>, <span class="st">"D:/Mbalmayo/Mbalmayo_crowns.gpkg"</span><span class="op">)</span>                           <span class="co"># one GeoPackage for the site</span></span></code></pre></div>
+<p>When a date is added, only the new mosaic goes through the model: see the tutorial <a href="https://ppierre22.github.io/canobsIA/articles/Crowns-segmentation.html">Segmentation of tree crowns</a>. Example at Mbalmayo: the orthomosaic of 13 February 2025 (top) and the 310 crowns kept by the vote between 12 dates (bottom).</p>
+<div class="float">
+<img src="reference/figures/crowns_segmentation.jpg" alt="Orthomosaic of a small area of Mbalmayo, and its tree crowns drawn by the vote between 12 dates"><div class="figcaption">Orthomosaic of a small area of Mbalmayo, and its tree crowns drawn by the vote between 12 dates</div>
+</div>
 </div>
 </div>
 <div class="section level2">
@@ -265,6 +281,21 @@
 <td>phenophase of crowns read on the maps</td>
 </tr>
 <tr>
+<td>Segmentation of crowns (optional)</td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.html"><code>cia_canopyrs_setup()</code></a></td>
+<td>installs CanopyRS in a folder of its own</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html"><code>cia_crowns_segmentation()</code></a></td>
+<td>segmentation: outlines of the visible tree crowns of orthomosaics (CanopyRS)</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.html"><code>cia_crowns_vote()</code></a></td>
+<td>crowns found again at several dates: one GeoPackage per site</td>
+</tr>
+<tr>
 <td>Feature maps</td>
 <td><a href="https://ppierre22.github.io/canobsIA/reference/cia_features.html"><code>cia_features()</code></a></td>
 <td>feature maps (DINOv2 / DINOv3 tokens) of orthomosaics</td>
@@ -336,6 +367,8 @@
 <li><a href="https://ppierre22.github.io/canobsIA/articles/Installation-guide.html">Installation</a></li>
 <li>
 <a href="https://ppierre22.github.io/canobsIA/articles/Phenophases.html">Phenophases of crowns and maps of phenophases</a>: typical run, Excel output, masks, fine grid, time and disk, GPUs and clusters</li>
+<li>
+<a href="https://ppierre22.github.io/canobsIA/articles/Crowns-segmentation.html">Segmentation of tree crowns</a>: a new site, then a new date on a site already processed</li>
 <li><a href="https://ppierre22.github.io/canobsIA/articles/Models.html">The models and how they were trained</a></li>
 <li>
 <a href="https://ppierre22.github.io/canobsIA/articles/Feature-maps.html">Feature maps</a>: DINOv2 / DINOv3 feature maps, backbones, deciduousness</li>
@@ -348,13 +381,15 @@
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
-<p>Ploton P., Tulet H., Besson N. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics. R package version 0.3.3. <a href="https://github.com/PPierre22/canobsIA" class="external-link uri">https://github.com/PPierre22/canobsIA</a></p>
+<p>Ploton P., Tulet H., Besson N. (2026). canobsIA: phenophases of tree crowns from time series of drone orthomosaics. R package version 0.4.0. <a href="https://github.com/PPierre22/canobsIA" class="external-link uri">https://github.com/PPierre22/canobsIA</a></p>
 </div>
 <div class="section level2">
 <h2 id="origin-and-credits">Origin and credits<a class="anchor" aria-label="anchor" href="#origin-and-credits"></a>
 </h2>
 <p>All the reference labels that the phenophase models were trained on were made by <strong>Ninon Besson</strong>. They are confidential and are not distributed with the package (see <a href="https://ppierre22.github.io/canobsIA/articles/Training-data.html">Training data</a>).</p>
-<p>The deep learning work comes from <strong>DL_pheno</strong>, developed by <strong>Hadrien Tulet</strong> (CIRAD) from 2025 to 2026: feature maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned backbones, training on Mbalmayo, Paracou and Bouamir. Its code is kept, with its git history and its author, in <code>legacy/DL_pheno/</code>, and is reused here with his agreement. The bridge between R and Python (separate process, JSON calls, conda environment) follows the design of canobsR (Hugo Leblanc, Hadrien Tulet, Pierre Ploton). Pretrained weights keep their own licences: DINOv2, Apache-2.0; DINOv3, DINOv3 License (Meta).</p>
+<p>The deep learning work comes from <strong>DL_pheno</strong>, developed by <strong>Hadrien Tulet</strong> (CIRAD) from 2025 to 2026: feature maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned backbones, training on Mbalmayo, Paracou and Bouamir. Its code is kept, with its git history and its author, in <code>legacy/DL_pheno/</code>, and is reused here with his agreement. The bridge between R and Python (separate process, JSON calls, conda environment) follows the design of canobsR (Hugo Leblanc, Hadrien Tulet, Pierre Ploton).</p>
+<p>The segmentation of crowns is the work of the authors of <a href="https://github.com/hugobaudchon/CanopyRS" class="external-link">CanopyRS</a> (Hugo Baudchon and co-authors), with detrex, detectron2, SAM 2 (Meta) and geodataset. canobsIA only calls it and ported it to Windows, without changing its code or its weights. If you use it, please cite their paper: Baudchon H. et al. (2026). <a href="https://openreview.net/forum?id=GH7z1RURL6" class="external-link">SelvaBox: A high-resolution dataset for tropical tree crown detection</a>. ICLR 2026.</p>
+<p>Pretrained weights keep their own licences: DINOv2, CanopyRS and SAM 2, Apache-2.0; DINOv3, DINOv3 License (Meta).</p>
 </div>
 <div class="section level2">
 <h2 id="licence-help">Licence, help<a class="anchor" aria-label="anchor" href="#licence-help"></a>
