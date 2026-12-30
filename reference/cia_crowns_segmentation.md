@@ -120,7 +120,7 @@ on Learning Representations*.
 
 ``` r
 if (FALSE) { # \dontrun{
-r <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/crowns")
+r <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/canobs_results/segmentation/crowns")
 crowns <- terra::vect(r$output)
 } # }
 ```

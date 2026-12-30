@@ -91,7 +91,10 @@ canobsIA needs outside R (Python, torch, timm), and
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"PPierre22/canobsIA"</span><span class="op">)</span></span>
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="../reference/cia_setup.html">cia_setup</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="../reference/cia_selftest.html">cia_selftest</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="../reference/cia_info.html">cia_info</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="../reference/cia_info.html">cia_info</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># ---- optional: segmentation of the tree crowns, cia_crowns_segmentation() ----</span></span>
+<span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="../reference/cia_canopyrs_setup.html">cia_canopyrs_setup</a></span><span class="op">(</span><span class="st">"D:/canopyrs"</span><span class="op">)</span>      <span class="co"># once: 4 GB in a folder of its own</span></span></code></pre></div>
 <div class="section level2">
 <h2 id="what-is-installed-and-why">What is installed, and why<a class="anchor" aria-label="anchor" href="#what-is-installed-and-why"></a>
 </h2>
@@ -139,12 +142,17 @@ pyarrow, torch, timm</td>
 </td>
 </tr>
 <tr class="odd">
+<td>CanopyRS and its weights (4 GB, optional)</td>
+<td><code><a href="../reference/cia_crowns_segmentation.html">cia_crowns_segmentation()</a></code></td>
+<td><code><a href="../reference/cia_canopyrs_setup.html">cia_canopyrs_setup()</a></code></td>
+</tr>
+<tr class="even">
 <td>R package writexl</td>
 <td>Excel output of <code><a href="../reference/cia_pheno_crowns.html">cia_pheno_crowns()</a></code>
 </td>
 <td><code>install.packages("writexl")</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>NVIDIA GPU and its driver</td>
 <td>10 to 50 times faster than the CPU</td>
 <td>you</td>

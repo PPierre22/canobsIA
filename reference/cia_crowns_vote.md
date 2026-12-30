@@ -85,8 +85,9 @@ and `n_last` limits the vote to the recent dates.
 
 ``` r
 if (FALSE) { # \dontrun{
-m <- cia_list_mosaics("D:/Mbalmayo/ORTHO_aligned")
-s <- cia_crowns_segmentation(m$path, "D:/Mbalmayo/crowns")
-v <- cia_crowns_vote(s, "D:/Mbalmayo/Mbalmayo_crowns_vote.gpkg")
+out <- "D:/Mbalmayo/canobs_results/segmentation"
+mosaics <- cia_list_mosaics("D:/Mbalmayo/ORTHO_area")$path      # the same area at each date
+s <- cia_crowns_segmentation(mosaics, file.path(out, "crowns"))
+v <- cia_crowns_vote(s, file.path(out, "Mbalmayo_crowns_vote.gpkg"))
 } # }
 ```

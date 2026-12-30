@@ -152,7 +152,7 @@ temperament: only the images.</p>
 <h2 id="labels-of-crowns">Labels of crowns<a class="anchor" aria-label="anchor" href="#labels-of-crowns"></a>
 </h2>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_crowns.html">cia_pheno_crowns</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">path</span>, <span class="st">"D:/IA_train/couronnes_Mbalmayo.gpkg"</span>, <span class="st">"D:/pheno/pheno_Mbalmayo.xlsx"</span>,</span>
+<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_crowns.html">cia_pheno_crowns</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">path</span>, <span class="st">"D:/IA_train/couronnes_Mbalmayo.gpkg"</span>, <span class="st">"D:/Mbalmayo/canobs_results/phenology/pheno_Mbalmayo.xlsx"</span>,</span>
 <span>                      id_col <span class="op">=</span> <span class="st">"id"</span>, keep_cols <span class="op">=</span> <span class="st">"tx_sp_lvl"</span><span class="op">)</span></span></code></pre></div>
 <ul>
 <li>
@@ -233,7 +233,7 @@ model).</p>
 <h2 id="maps">Maps<a class="anchor" aria-label="anchor" href="#maps"></a>
 </h2>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_maps.html">cia_pheno_maps</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">path</span>, <span class="st">"D:/pheno/maps_Mbalmayo"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_maps.html">cia_pheno_maps</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">path</span>, <span class="st">"D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo"</span><span class="op">)</span></span>
 <span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/rast.html" class="external-link">rast</a></span><span class="op">(</span><span class="va">mp</span><span class="op">$</span><span class="va">pass2</span><span class="op">$</span><span class="va">output</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>One GeoTIFF per date, <code>&lt;mosaic&gt;_pheno.tif</code>: 3 bands
 <code>P_L</code>, <code>P_D</code>, <code>P_F</code>, probability x 254
@@ -259,7 +259,7 @@ smoother map, not more information). A warning says so.</p>
 <p>A river, a rock, a road: areas where the phenophases mean nothing. As
 with <code><a href="https://rspatial.github.io/terra/reference/mask.html" class="external-link">terra::mask()</a></code>:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_maps.html">cia_pheno_maps</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">path</span>, <span class="st">"D:/pheno/maps_Mbalmayo"</span>,</span>
+<code class="sourceCode R"><span><span class="va">mp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_maps.html">cia_pheno_maps</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">path</span>, <span class="st">"D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo"</span>,</span>
 <span>                     mask <span class="op">=</span> <span class="st">"D:/masks/river_Mbalmayo.tif"</span>, mask_value <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
 <p>A cell of the maps is set to nodata where the mask, at the centre of
 the cell, equals one of <code>mask_value</code>
@@ -300,8 +300,8 @@ deleted at the end unless <code>keep_work = TRUE</code>.</p>
 <h2 id="labels-of-crowns-from-the-maps">Labels of crowns from the maps<a class="anchor" aria-label="anchor" href="#labels-of-crowns-from-the-maps"></a>
 </h2>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_crowns_from_maps.html">cia_pheno_crowns_from_maps</a></span><span class="op">(</span><span class="st">"D:/pheno/maps_Mbalmayo"</span>, <span class="st">"D:/IA_train/couronnes_Mbalmayo.gpkg"</span>,</span>
-<span>                                <span class="st">"D:/pheno/pheno_Mbalmayo_maps.xlsx"</span>, id_col <span class="op">=</span> <span class="st">"id"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cia_pheno_crowns_from_maps.html">cia_pheno_crowns_from_maps</a></span><span class="op">(</span><span class="st">"D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo"</span>, <span class="st">"D:/IA_train/couronnes_Mbalmayo.gpkg"</span>,</span>
+<span>                                <span class="st">"D:/Mbalmayo/canobs_results/phenology/pheno_Mbalmayo_maps.xlsx"</span>, id_col <span class="op">=</span> <span class="st">"id"</span><span class="op">)</span></span></code></pre></div>
 <p>Each cell whose centre is in the crown gets a label (L, D or F,
 thresholds of the pixel model), then the crown gets its label from the
 shares of D, F and L cells: F if enough F cells; else DL if enough D and

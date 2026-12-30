@@ -72,6 +72,9 @@ remotes::install_github("PPierre22/canobsIA")
 canobsIA::cia_setup()      # Python environment "canobsia": torch (CUDA if an NVIDIA GPU is found), timm
 canobsIA::cia_selftest()   # checks the environment, at any time
 canobsIA::cia_info()       # versions, GPU seen or not
+
+# ---- optional: segmentation of the tree crowns, cia_crowns_segmentation() ----
+canobsIA::cia_canopyrs_setup("D:/canopyrs")      # once: 4 GB in a folder of its own
 ```
 
 [`cia_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_setup.md)
@@ -106,7 +109,7 @@ a GeoPackage with an identifier:
 library(canobsIA)
 mos    <- "D:/Mbalmayo/ORTHO_aligned"             # at least 5 dates per site
 crowns <- "D:/Mbalmayo/crowns_Mbalmayo.gpkg"      # polygons + an identifier column
-out    <- "D:/Mbalmayo/PHENO"
+out    <- "D:/Mbalmayo/canobs_results/phenology"
 
 # 0. the mosaics found, in date order
 m0 <- cia_list_mosaics(mos, from = "2024-11-01", to = "2025-06-30")
@@ -168,8 +171,15 @@ references.
 ``` r
 
 cia_canopyrs_setup("D:/canopyrs")                 # once: 4 GB in a folder of its own
-s <- cia_crowns_segmentation(mosaics, "D:/Mbalmayo/crowns", model = "canopyrs")       # one GeoPackage per date
-v <- cia_crowns_vote(s, "D:/Mbalmayo/Mbalmayo_crowns.gpkg")                           # one GeoPackage for the site
+out <- "D:/Mbalmayo/canobs_results/segmentation"
+
+# 0. mosaics: the paths of the RGB orthomosaics (.tif), one per date; here, all those of a folder that holds
+#    the area of interest cut out of each aligned mosaic (the tutorial shows how to cut it)
+mosaics <- cia_list_mosaics("D:/Mbalmayo/ORTHO_area")$path
+# 1. the crowns of each date: one GeoPackage per mosaic
+s <- cia_crowns_segmentation(mosaics, file.path(out, "crowns"), model = "canopyrs")
+# 2. the crowns found again at several dates: one GeoPackage for the site
+v <- cia_crowns_vote(s, file.path(out, "Mbalmayo_crowns_vote.gpkg"))
 ```
 
 When a date is added, only the new mosaic goes through the model: see
@@ -186,14 +196,25 @@ the vote between 12 dates
 
 ## What you get
 
-    PHENO/
-      pheno_crowns.xlsx             one sheet per site (rows: crowns, columns: dates, cells L; D; F; L/D;),
-                                    sheet "probabilites" (one row per crown x date), sheet "lisez-moi"
-      pheno_crowns_features/        DINOv3 features of the crowns, one Parquet file per mosaic (reused)
-      maps/
-        <mosaic>_pheno.tif          P_L, P_D, P_F at 0.8 m, one file per date, with overviews
-        _work/                      pass 1 of the maps (deleted at the end unless keep_work = TRUE)
-      pheno_crowns_maps.csv         one row per crown x date: shares of D, F and L cells, label
+With the paths of the examples above, one folder of results per site,
+with one subfolder per type of result:
+
+    canobs_results/
+      phenology/
+        pheno_crowns.xlsx             one sheet per site (rows: crowns, columns: dates, cells L; D; F; L/D;),
+                                      sheet "probabilites" (one row per crown x date), sheet "lisez-moi"
+        pheno_crowns_features/        DINOv3 features of the crowns, one Parquet file per mosaic (reused)
+        maps/
+          <mosaic>_pheno.tif          P_L, P_D, P_F at 0.8 m, one file per date, with overviews
+          _work/                      pass 1 of the maps (deleted at the end unless keep_work = TRUE)
+        pheno_crowns_maps.csv         one row per crown x date: shares of D, F and L cells, label
+      segmentation/
+        crowns/
+          <mosaic>_crowns.gpkg        crowns of one date: outline, scores, area (reused when a date is added)
+        Mbalmayo_crowns_vote.gpkg     crowns found again at several dates: outline, number of dates, last date seen
+
+These names are only a suggestion: each function writes where its
+arguments say.
 
 ## Functions
 

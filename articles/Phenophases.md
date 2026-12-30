@@ -48,7 +48,7 @@ temperament: only the images.
 
 ``` r
 
-p <- cia_pheno_crowns(m$path, "D:/IA_train/couronnes_Mbalmayo.gpkg", "D:/pheno/pheno_Mbalmayo.xlsx",
+p <- cia_pheno_crowns(m$path, "D:/IA_train/couronnes_Mbalmayo.gpkg", "D:/Mbalmayo/canobs_results/phenology/pheno_Mbalmayo.xlsx",
                       id_col = "id", keep_cols = "tx_sp_lvl")
 ```
 
@@ -89,7 +89,7 @@ and the `.json` file of the model).
 
 ``` r
 
-mp <- cia_pheno_maps(m$path, "D:/pheno/maps_Mbalmayo")
+mp <- cia_pheno_maps(m$path, "D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo")
 terra::plot(terra::rast(mp$pass2$output[3]))
 ```
 
@@ -121,7 +121,7 @@ with
 
 ``` r
 
-mp <- cia_pheno_maps(m$path, "D:/pheno/maps_Mbalmayo",
+mp <- cia_pheno_maps(m$path, "D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo",
                      mask = "D:/masks/river_Mbalmayo.tif", mask_value = 1)
 ```
 
@@ -162,8 +162,8 @@ unless `keep_work = TRUE`.
 
 ``` r
 
-q <- cia_pheno_crowns_from_maps("D:/pheno/maps_Mbalmayo", "D:/IA_train/couronnes_Mbalmayo.gpkg",
-                                "D:/pheno/pheno_Mbalmayo_maps.xlsx", id_col = "id")
+q <- cia_pheno_crowns_from_maps("D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo", "D:/IA_train/couronnes_Mbalmayo.gpkg",
+                                "D:/Mbalmayo/canobs_results/phenology/pheno_Mbalmayo_maps.xlsx", id_col = "id")
 ```
 
 Each cell whose centre is in the crown gets a label (L, D or F,

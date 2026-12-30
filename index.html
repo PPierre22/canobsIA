@@ -141,7 +141,10 @@
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"PPierre22/canobsIA"</span><span class="op">)</span></span>
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_setup.html">cia_setup</a></span><span class="op">(</span><span class="op">)</span>      <span class="co"># Python environment "canobsia": torch (CUDA if an NVIDIA GPU is found), timm</span></span>
 <span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_selftest.html">cia_selftest</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># checks the environment, at any time</span></span>
-<span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_info.html">cia_info</a></span><span class="op">(</span><span class="op">)</span>       <span class="co"># versions, GPU seen or not</span></span></code></pre></div>
+<span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_info.html">cia_info</a></span><span class="op">(</span><span class="op">)</span>       <span class="co"># versions, GPU seen or not</span></span>
+<span></span>
+<span><span class="co"># ---- optional: segmentation of the tree crowns, cia_crowns_segmentation() ----</span></span>
+<span><span class="fu">canobsIA</span><span class="fu">::</span><span class="fu"><a href="reference/cia_canopyrs_setup.html">cia_canopyrs_setup</a></span><span class="op">(</span><span class="st">"D:/canopyrs"</span><span class="op">)</span>      <span class="co"># once: 4 GB in a folder of its own</span></span></code></pre></div>
 <p><code><a href="reference/cia_setup.html">cia_setup()</a></code> reuses the conda installed by <code><a href="https://umr-amap.github.io/canobsR/reference/canobs_setup.html" class="external-link">canobsR::canobs_setup()</a></code> if there is one. DINOv3 is downloaded at first use (Hugging Face); for computers without internet, <code><a href="reference/cia_download_weights.html">cia_download_weights()</a></code>. An NVIDIA GPU is strongly advised: about 2 s per hectare and date on a laptop GPU (RTX 2000 Ada, 8 GB).</p>
 <p>The phenophase models of the package read the features of DINOv3 (ViT-S/16). The features of other vision models can also be computed and extracted if needed, with the argument <code>backbone</code> of <code><a href="reference/cia_features.html">cia_features()</a></code> (feature maps) and <code>backbones</code> of <code><a href="reference/cia_extract.html">cia_extract()</a></code> (features of crowns or pixels): DINOv2, larger versions of DINOv3, models fine-tuned on plants or on satellite images. <code><a href="reference/cia_backbones.html">cia_backbones()</a></code> lists them. Details: <a href="https://ppierre22.github.io/canobsIA/articles/Installation-guide.html">installation guide</a>.</p>
 </div>
@@ -153,7 +156,7 @@
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/PPierre22/canobsIA" class="external-link">canobsIA</a></span><span class="op">)</span></span>
 <span><span class="va">mos</span>    <span class="op">&lt;-</span> <span class="st">"D:/Mbalmayo/ORTHO_aligned"</span>             <span class="co"># at least 5 dates per site</span></span>
 <span><span class="va">crowns</span> <span class="op">&lt;-</span> <span class="st">"D:/Mbalmayo/crowns_Mbalmayo.gpkg"</span>      <span class="co"># polygons + an identifier column</span></span>
-<span><span class="va">out</span>    <span class="op">&lt;-</span> <span class="st">"D:/Mbalmayo/PHENO"</span></span>
+<span><span class="va">out</span>    <span class="op">&lt;-</span> <span class="st">"D:/Mbalmayo/canobs_results/phenology"</span></span>
 <span></span>
 <span><span class="co"># 0. the mosaics found, in date order</span></span>
 <span><span class="va">m0</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_list_mosaics.html">cia_list_mosaics</a></span><span class="op">(</span><span class="va">mos</span>, from <span class="op">=</span> <span class="st">"2024-11-01"</span>, to <span class="op">=</span> <span class="st">"2025-06-30"</span><span class="op">)</span></span>
@@ -184,8 +187,15 @@
 <p>If the site has no crown polygons yet, <code><a href="reference/cia_crowns_segmentation.html">cia_crowns_segmentation()</a></code> draws those that are visible on each orthomosaic, and <code><a href="reference/cia_crowns_vote.html">cia_crowns_vote()</a></code> keeps those that are found again at several dates. The first one runs <a href="https://github.com/hugobaudchon/CanopyRS" class="external-link">CanopyRS</a> (DINO detector, then SAM 2), which is made for Linux and that canobsIA ported to Windows. The predicted crowns must be checked before they are used as references.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/cia_canopyrs_setup.html">cia_canopyrs_setup</a></span><span class="op">(</span><span class="st">"D:/canopyrs"</span><span class="op">)</span>                 <span class="co"># once: 4 GB in a folder of its own</span></span>
-<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_crowns_segmentation.html">cia_crowns_segmentation</a></span><span class="op">(</span><span class="va">mosaics</span>, <span class="st">"D:/Mbalmayo/crowns"</span>, model <span class="op">=</span> <span class="st">"canopyrs"</span><span class="op">)</span>       <span class="co"># one GeoPackage per date</span></span>
-<span><span class="va">v</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_crowns_vote.html">cia_crowns_vote</a></span><span class="op">(</span><span class="va">s</span>, <span class="st">"D:/Mbalmayo/Mbalmayo_crowns.gpkg"</span><span class="op">)</span>                           <span class="co"># one GeoPackage for the site</span></span></code></pre></div>
+<span><span class="va">out</span> <span class="op">&lt;-</span> <span class="st">"D:/Mbalmayo/canobs_results/segmentation"</span></span>
+<span></span>
+<span><span class="co"># 0. mosaics: the paths of the RGB orthomosaics (.tif), one per date; here, all those of a folder that holds</span></span>
+<span><span class="co">#    the area of interest cut out of each aligned mosaic (the tutorial shows how to cut it)</span></span>
+<span><span class="va">mosaics</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_list_mosaics.html">cia_list_mosaics</a></span><span class="op">(</span><span class="st">"D:/Mbalmayo/ORTHO_area"</span><span class="op">)</span><span class="op">$</span><span class="va">path</span></span>
+<span><span class="co"># 1. the crowns of each date: one GeoPackage per mosaic</span></span>
+<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_crowns_segmentation.html">cia_crowns_segmentation</a></span><span class="op">(</span><span class="va">mosaics</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">out</span>, <span class="st">"crowns"</span><span class="op">)</span>, model <span class="op">=</span> <span class="st">"canopyrs"</span><span class="op">)</span></span>
+<span><span class="co"># 2. the crowns found again at several dates: one GeoPackage for the site</span></span>
+<span><span class="va">v</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cia_crowns_vote.html">cia_crowns_vote</a></span><span class="op">(</span><span class="va">s</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">out</span>, <span class="st">"Mbalmayo_crowns_vote.gpkg"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>When a date is added, only the new mosaic goes through the model: see the tutorial <a href="https://ppierre22.github.io/canobsIA/articles/Crowns-segmentation.html">Segmentation of tree crowns</a>. Example at Mbalmayo: the orthomosaic of 13 February 2025 (top) and the 310 crowns kept by the vote between 12 dates (bottom).</p>
 <div class="float">
 <img src="reference/figures/crowns_segmentation.jpg" alt="Orthomosaic of a small area of Mbalmayo, and its tree crowns drawn by the vote between 12 dates"><div class="figcaption">Orthomosaic of a small area of Mbalmayo, and its tree crowns drawn by the vote between 12 dates</div>
@@ -195,14 +205,21 @@
 <div class="section level2">
 <h2 id="what-you-get">What you get<a class="anchor" aria-label="anchor" href="#what-you-get"></a>
 </h2>
-<pre><code>PHENO/
-  pheno_crowns.xlsx             one sheet per site (rows: crowns, columns: dates, cells L; D; F; L/D;),
-                                sheet "probabilites" (one row per crown x date), sheet "lisez-moi"
-  pheno_crowns_features/        DINOv3 features of the crowns, one Parquet file per mosaic (reused)
-  maps/
-    &lt;mosaic&gt;_pheno.tif          P_L, P_D, P_F at 0.8 m, one file per date, with overviews
-    _work/                      pass 1 of the maps (deleted at the end unless keep_work = TRUE)
-  pheno_crowns_maps.csv         one row per crown x date: shares of D, F and L cells, label</code></pre>
+<p>With the paths of the examples above, one folder of results per site, with one subfolder per type of result:</p>
+<pre><code>canobs_results/
+  phenology/
+    pheno_crowns.xlsx             one sheet per site (rows: crowns, columns: dates, cells L; D; F; L/D;),
+                                  sheet "probabilites" (one row per crown x date), sheet "lisez-moi"
+    pheno_crowns_features/        DINOv3 features of the crowns, one Parquet file per mosaic (reused)
+    maps/
+      &lt;mosaic&gt;_pheno.tif          P_L, P_D, P_F at 0.8 m, one file per date, with overviews
+      _work/                      pass 1 of the maps (deleted at the end unless keep_work = TRUE)
+    pheno_crowns_maps.csv         one row per crown x date: shares of D, F and L cells, label
+  segmentation/
+    crowns/
+      &lt;mosaic&gt;_crowns.gpkg        crowns of one date: outline, scores, area (reused when a date is added)
+    Mbalmayo_crowns_vote.gpkg     crowns found again at several dates: outline, number of dates, last date seen</code></pre>
+<p>These names are only a suggestion: each function writes where its arguments say.</p>
 </div>
 <div class="section level2">
 <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a>

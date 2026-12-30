@@ -14,6 +14,9 @@ remotes::install_github("PPierre22/canobsIA")
 canobsIA::cia_setup()
 canobsIA::cia_selftest()
 canobsIA::cia_info()
+
+# ---- optional: segmentation of the tree crowns, cia_crowns_segmentation() ----
+canobsIA::cia_canopyrs_setup("D:/canopyrs")      # once: 4 GB in a folder of its own
 ```
 
 ## What is installed, and why
@@ -32,6 +35,7 @@ other Python installations.
 | conda (Miniforge if you have none; the one of canobsR is reused) | the Python environment | [`cia_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_setup.md) |
 | environment `canobsia`: Python 3.12, rasterio, geopandas, pyarrow, torch, timm | everything | [`cia_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_setup.md) |
 | weights of DINOv3 ViT-S/16 (~90 MB) | phenophases | downloaded at first use, or [`cia_download_weights()`](https://ppierre22.github.io/canobsIA/reference/cia_download_weights.md) |
+| CanopyRS and its weights (4 GB, optional) | [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.md) | [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.md) |
 | R package writexl | Excel output of [`cia_pheno_crowns()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns.md) | `install.packages("writexl")` |
 | NVIDIA GPU and its driver | 10 to 50 times faster than the CPU | you |
 
