@@ -25,7 +25,8 @@ leafless (written `L/D` in the files of reference labels).
   uses neither the date, nor the species, nor the site.
 * **Segmentation of the tree crowns, if you have none.** [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html) draws the
   outlines of the visible crowns of an orthomosaic with the pretrained models of
-  [CanopyRS](https://github.com/hugobaudchon/CanopyRS), ported here to Windows (optional, installed apart).
+  [CanopyRS](https://github.com/hugobaudchon/CanopyRS), ported here to Windows (optional, installed apart), and
+  [`cia_crowns_vote()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.html) keeps the crowns found again at several dates.
 * **Made for big series.** GPU, runs that restart where they stopped, work shared between GPUs or the nodes of a
   cluster (`shard`), mosaics on network drives (`cache_dir`), masks of the non-forest areas (river, rocks).
 * **Easy to install.** A thin R package; its Python part (canobsia: torch, timm) runs in a separate process, in
@@ -103,14 +104,22 @@ the dark areas are those where the model hesitates.
 
 ### Without crowns: segmentation
 
-If the site has no crown polygons yet, `cia_crowns_segmentation()` draws those that are visible on an orthomosaic. It
+If the site has no crown polygons yet, `cia_crowns_segmentation()` draws those that are visible on each orthomosaic, and
+`cia_crowns_vote()` keeps those that are found again at several dates. The first one
 runs [CanopyRS](https://github.com/hugobaudchon/CanopyRS) (DINO detector, then SAM 2), which is made for Linux and that
 canobsIA ported to Windows. The predicted crowns must be checked before they are used as references.
 
 ```r
 cia_canopyrs_setup("D:/canopyrs")                 # once: 4 GB in a folder of its own
-s <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/crowns", model = "canopyrs")
+s <- cia_crowns_segmentation(mosaics, "D:/Mbalmayo/crowns", model = "canopyrs")       # one GeoPackage per date
+v <- cia_crowns_vote(s, "D:/Mbalmayo/Mbalmayo_crowns.gpkg")                           # one GeoPackage for the site
 ```
+
+When a date is added, only the new mosaic goes through the model: see the tutorial [Segmentation of tree
+crowns](https://ppierre22.github.io/canobsIA/articles/Crowns-segmentation.html). Example at Mbalmayo: the orthomosaic of 13 February 2025 (top) and
+the 310 crowns kept by the vote between 12 dates (bottom).
+
+![Orthomosaic of a small area of Mbalmayo, and its tree crowns drawn by the vote between 12 dates](man/figures/crowns_segmentation.jpg)
 
 ## What you get
 
@@ -143,6 +152,7 @@ PHENO/
 | | [`cia_pheno_crowns_from_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns_from_maps.html) | phenophase of crowns read on the maps |
 | Segmentation of crowns (optional) | [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.html) | installs CanopyRS in a folder of its own |
 | | [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html) | segmentation: outlines of the visible tree crowns of orthomosaics (CanopyRS) |
+| | [`cia_crowns_vote()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_vote.html) | crowns found again at several dates: one GeoPackage per site |
 | Feature maps | [`cia_features()`](https://ppierre22.github.io/canobsIA/reference/cia_features.html) | feature maps (DINOv2 / DINOv3 tokens) of orthomosaics |
 | | [`cia_backbones()`](https://ppierre22.github.io/canobsIA/reference/cia_backbones.html) | vision models available |
 | | [`cia_compare()`](https://ppierre22.github.io/canobsIA/reference/cia_compare.html) | compares configurations before a large computation |
@@ -164,6 +174,7 @@ pages open in R with `?cia_pheno_maps` or `help(package = "canobsIA")`.
 * [Installation](https://ppierre22.github.io/canobsIA/articles/Installation-guide.html)
 * [Phenophases of crowns and maps of phenophases](https://ppierre22.github.io/canobsIA/articles/Phenophases.html): typical run, Excel output, masks,
   fine grid, time and disk, GPUs and clusters
+* [Segmentation of tree crowns](https://ppierre22.github.io/canobsIA/articles/Crowns-segmentation.html): a new site, then a new date on a site already processed
 * [The models and how they were trained](https://ppierre22.github.io/canobsIA/articles/Models.html)
 * [Feature maps](https://ppierre22.github.io/canobsIA/articles/Feature-maps.html): DINOv2 / DINOv3 feature maps, backbones, deciduousness
 * [Training data](https://ppierre22.github.io/canobsIA/articles/Training-data.html): features of crowns over series of mosaics, retraining

@@ -24,6 +24,7 @@ articles:
   contents:
   - Installation-guide
   - Phenophases
+  - Crowns-segmentation
   - Models
   - Feature-maps
   - Training-data
@@ -53,6 +54,7 @@ reference:
   contents:
   - cia_canopyrs_setup
   - cia_crowns_segmentation
+  - cia_crowns_vote
 - title: Feature maps
   contents:
   - cia_features

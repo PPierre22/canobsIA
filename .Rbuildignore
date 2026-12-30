@@ -14,3 +14,4 @@
 ^pkgdown$
 ^man/figures/Mbalmayo.*\.gif$
 ^inst/scripts/logo$
+^man/figures/crowns_segmentation\.jpg$

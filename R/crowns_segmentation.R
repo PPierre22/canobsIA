@@ -43,7 +43,8 @@ cia_canopyrs_setup <- function(dir = NULL, weights_from = NULL) {
 #'
 #' Draws the outline of the visible tree crowns of each RGB orthomosaic, with a pretrained segmentation model: nothing to
 #' train or to digitize. Each mosaic (date) is processed on its own and gives one GeoPackage, which can be used as
-#' the crowns of [cia_pheno_crowns()].
+#' the crowns of [cia_pheno_crowns()]. With several dates of the same site, [cia_crowns_vote()] then keeps the crowns that
+#' are found again from one date to the next. Tutorial: `vignette("Crowns-segmentation", "canobsIA")`.
 #'
 #' `model = "canopyrs"` (the only model for now) runs CanopyRS: a detector (DINO, Swin-L) finds the crowns, then SAM 2
 #' draws their outline. Install it once with [cia_canopyrs_setup()].
@@ -104,4 +105,62 @@ cia_crowns_segmentation <- function(mosaics, out_dir, model = "canopyrs", score 
    if (any(bad)) warning(sum(bad), " mosaic(s) failed, see the column status: ", paste(basename(d$mosaic[bad]), collapse = ", "),
                          call. = FALSE)
    invisible(d)
+}
+
+#' Crowns found again at several dates (vote between dates)
+#'
+#' From the crowns drawn by [cia_crowns_segmentation()] on each mosaic of a site, makes one GeoPackage with the crowns that
+#' are seen at several dates, each with the outline shared by most of these dates. The errors of one date (shadows,
+#' blur, tree without leaves) are not repeated at the others, so they are voted out. About one minute for 12 dates of
+#' 750 crowns, without GPU: when a date is added, run it again on all the files, only the new mosaic needs the segmentation.
+#'
+#' How the vote works:
+#' 1. two outlines of different dates are the same crown if their IoU (shared area / total area) is at least `min_iou`;
+#'    each date gives at most one vote to a crown;
+#' 2. the crowns seen on at least `min_dates` dates are kept;
+#' 3. the outline of a crown is the area covered by at least half of the dates that saw it (majority);
+#' 4. where two crowns overlap, the one with more votes and better scores is kept whole; the other one loses the shared
+#'    part, or is removed if this part is more than 30 % of it.
+#'
+#' The mosaics must be aligned with each other (aligned mosaics of canobsR) and cover the same area: a crown outside some
+#' of the mosaics has fewer chances to be seen. A tree that fell keeps the votes of the earlier dates: the columns
+#' `last_seen` and `seen_last` show the crowns to check, and `n_last` limits the vote to the recent dates.
+#'
+#' @param crowns the outputs of [cia_crowns_segmentation()] for **one** site: its data.frame, or the paths of the
+#'   GeoPackages, or the folder that holds them (files `*_crowns.gpkg`). One file per date, with the date (`YYYYMMDD`) in
+#'   its name, all made with the same `score`.
+#' @param output GeoPackage to write (replaced if it exists).
+#' @param min_dates minimum number of dates where a crown is seen. Default: one third of the dates, at least 2. Higher:
+#'   fewer crowns, but surer ones; more than half of the dates is a strict majority.
+#' @param min_iou minimum IoU between two outlines of the same crown, between 0 and 1.
+#' @param n_last optional: uses only the `n_last` most recent dates.
+#' @return A list (invisibly): `output`, `crowns` (number of crowns), `dates` used, `min_dates`, `seen_last` (number of
+#'   crowns seen at the last date). The GeoPackage has one polygon per crown: `crown_id`, `n_dates` and `share` (number
+#'   and share of the dates that saw it), `score` (mean), `first_seen`, `last_seen`, `seen_last` (1 if seen at the last
+#'   date), `dates`, `area_m2`. `crown_id` is the rank in this file: it changes from one vote to another.
+#' @seealso [cia_crowns_segmentation()]
+#' @examples
+#' \dontrun{
+#' m <- cia_list_mosaics("D:/Mbalmayo/ORTHO_aligned")
+#' s <- cia_crowns_segmentation(m$path, "D:/Mbalmayo/crowns")
+#' v <- cia_crowns_vote(s, "D:/Mbalmayo/Mbalmayo_crowns_vote.gpkg")
+#' }
+#' @export
+cia_crowns_vote <- function(crowns, output, min_dates = NULL, min_iou = 0.5, n_last = NULL) {
+   if (is.data.frame(crowns)) {
+      bad <- grepl("^error", crowns$status)
+      if (any(bad)) stop("The segmentation of ", sum(bad), " mosaic(s) failed: run cia_crowns_segmentation() again, or remove ",
+                         "these rows to vote without them (", paste(basename(crowns$mosaic[bad]), collapse = ", "), ").",
+                         call. = FALSE)
+      crowns <- crowns$output
+   } else if (length(crowns) == 1 && dir.exists(crowns)) {
+      crowns <- list.files(crowns, "_crowns\\.gpkg$", full.names = TRUE)
+      if (!length(crowns)) stop("No file *_crowns.gpkg in this folder.", call. = FALSE)
+   }
+   crowns <- normalizePath(crowns, winslash = "/", mustWork = TRUE)
+   output <- normalizePath(output, winslash = "/", mustWork = FALSE)
+   res <- .cia_call("crowns_vote", "vote", crowns = I(crowns), output = output, min_dates = min_dates, min_iou = min_iou,
+                    n_last = n_last)
+   res$dates <- as.Date(unlist(res$dates))
+   invisible(res)
 }

@@ -5,6 +5,9 @@
   `model = "canopyrs"`). CanopyRS is ported to Windows, without compilation.
 * `cia_canopyrs_setup()` installs CanopyRS (code, additional packages, weights: 4 GB) in one folder. Optional: the
   Python environment of canobsIA is used as it is, never modified.
+* `cia_crowns_vote()`: vote between dates. From the crowns drawn on each mosaic of a site, one GeoPackage with the crowns
+  found again at several dates and their common outline. A date can be added later without computing the others again.
+* New tutorial, *Segmentation of tree crowns*: a new site, then a new date on a site already processed.
 
 # canobsIA 0.3.3
 

@@ -40,7 +40,8 @@ a GeoPackage \verb{<mosaic>_crowns.gpkg} with one polygon per crown: \code{crown
 \description{
 Draws the outline of the visible tree crowns of each RGB orthomosaic, with a pretrained segmentation model: nothing to
 train or to digitize. Each mosaic (date) is processed on its own and gives one GeoPackage, which can be used as
-the crowns of \code{\link[=cia_pheno_crowns]{cia_pheno_crowns()}}.
+the crowns of \code{\link[=cia_pheno_crowns]{cia_pheno_crowns()}}. With several dates of the same site, \code{\link[=cia_crowns_vote]{cia_crowns_vote()}} then keeps the crowns that
+are found again from one date to the next. Tutorial: \code{vignette("Crowns-segmentation", "canobsIA")}.
 }
 \details{
 \code{model = "canopyrs"} (the only model for now) runs CanopyRS: a detector (DINO, Swin-L) finds the crowns, then SAM 2
