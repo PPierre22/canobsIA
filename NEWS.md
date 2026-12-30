@@ -1,8 +1,8 @@
 # canobsIA 0.4.0
 
-* `cia_crowns_canopyrs()`: draws the visible tree crowns of orthomosaics with the pretrained models of
-  [CanopyRS](https://github.com/hugobaudchon/CanopyRS) (DINO detector, then SAM 2), one GeoPackage per mosaic.
-  Runs on Windows, without compilation.
+* `cia_crowns_segmentation()`: segmentation of the visible tree crowns of orthomosaics, one GeoPackage per mosaic,
+  with the pretrained models of [CanopyRS](https://github.com/hugobaudchon/CanopyRS) (DINO detector, then SAM 2;
+  `model = "canopyrs"`). CanopyRS is ported to Windows, without compilation.
 * `cia_canopyrs_setup()` installs CanopyRS (code, additional packages, weights: 4 GB) in one folder. Optional: the
   Python environment of canobsIA is used as it is, never modified.
 

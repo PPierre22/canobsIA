@@ -23,6 +23,9 @@ leafless (written `L/D` in the files of reference labels).
   the table below.
 * **Only the images.** The model reads each date with the 2 images before and the 2 after (about +-1 month). It
   uses neither the date, nor the species, nor the site.
+* **Segmentation of the tree crowns, if you have none.** [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html) draws the
+  outlines of the visible crowns of an orthomosaic with the pretrained models of
+  [CanopyRS](https://github.com/hugobaudchon/CanopyRS), ported here to Windows (optional, installed apart).
 * **Made for big series.** GPU, runs that restart where they stopped, work shared between GPUs or the nodes of a
   cluster (`shard`), mosaics on network drives (`cache_dir`), masks of the non-forest areas (river, rocks).
 * **Easy to install.** A thin R package; its Python part (canobsia: torch, timm) runs in a separate process, in
@@ -98,6 +101,17 @@ the dark areas are those where the model hesitates.
 
 ![Orthomosaics and maps of phenophases of a small area of Mbalmayo, 12 dates](man/figures/Mbalmayo_polygone_01.gif)
 
+### Without crowns: segmentation
+
+If the site has no crown polygons yet, `cia_crowns_segmentation()` draws those that are visible on an orthomosaic. It
+runs [CanopyRS](https://github.com/hugobaudchon/CanopyRS) (DINO detector, then SAM 2), which is made for Linux and that
+canobsIA ported to Windows. The predicted crowns must be checked before they are used as references.
+
+```r
+cia_canopyrs_setup("D:/canopyrs")                 # once: 4 GB in a folder of its own
+s <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/crowns", model = "canopyrs")
+```
+
 ## What you get
 
 ```
@@ -127,8 +141,8 @@ PHENO/
 | | [`cia_pheno_crowns()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns.html) | phenophase of every crown and date (Excel or CSV) |
 | | [`cia_pheno_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_maps.html) | maps of the probabilities of L, D and F (masks, fine grid, shards) |
 | | [`cia_pheno_crowns_from_maps()`](https://ppierre22.github.io/canobsIA/reference/cia_pheno_crowns_from_maps.html) | phenophase of crowns read on the maps |
-| Tree crowns (optional) | [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.html) | installs CanopyRS in a folder of its own |
-| | [`cia_crowns_canopyrs()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_canopyrs.html) | draws the visible tree crowns of orthomosaics (CanopyRS) |
+| Segmentation of crowns (optional) | [`cia_canopyrs_setup()`](https://ppierre22.github.io/canobsIA/reference/cia_canopyrs_setup.html) | installs CanopyRS in a folder of its own |
+| | [`cia_crowns_segmentation()`](https://ppierre22.github.io/canobsIA/reference/cia_crowns_segmentation.html) | segmentation: outlines of the visible tree crowns of orthomosaics (CanopyRS) |
 | Feature maps | [`cia_features()`](https://ppierre22.github.io/canobsIA/reference/cia_features.html) | feature maps (DINOv2 / DINOv3 tokens) of orthomosaics |
 | | [`cia_backbones()`](https://ppierre22.github.io/canobsIA/reference/cia_backbones.html) | vision models available |
 | | [`cia_compare()`](https://ppierre22.github.io/canobsIA/reference/cia_compare.html) | compares configurations before a large computation |
@@ -169,8 +183,16 @@ The deep learning work comes from **DL_pheno**, developed by **Hadrien Tulet** (
 maps of orthomosaics with DINOv2, segmentation of phenophases with fine-tuned backbones, training on Mbalmayo,
 Paracou and Bouamir. Its code is kept, with its git history and its author, in `legacy/DL_pheno/`, and is reused
 here with his agreement. The bridge between R and Python (separate process, JSON calls, conda environment) follows
-the design of canobsR (Hugo Leblanc, Hadrien Tulet, Pierre Ploton). Pretrained weights keep their own licences:
-DINOv2, Apache-2.0; DINOv3, DINOv3 License (Meta).
+the design of canobsR (Hugo Leblanc, Hadrien Tulet, Pierre Ploton).
+
+The segmentation of crowns is the work of the authors of [CanopyRS](https://github.com/hugobaudchon/CanopyRS) (Hugo
+Baudchon and co-authors), with detrex, detectron2, SAM 2 (Meta) and geodataset. canobsIA only calls it and ported it to
+Windows, without changing its code or its weights. If you use it, please cite their paper: Baudchon H. et al. (2026).
+[SelvaBox: A high-resolution dataset for tropical tree crown detection](https://openreview.net/forum?id=GH7z1RURL6).
+ICLR 2026.
+
+Pretrained weights keep their own licences:
+DINOv2, CanopyRS and SAM 2, Apache-2.0; DINOv3, DINOv3 License (Meta).
 
 ## Licence, help
 
