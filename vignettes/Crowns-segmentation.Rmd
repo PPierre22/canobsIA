@@ -45,23 +45,27 @@ cia_canopyrs_setup("D:/canopyrs")    # code and weights of CanopyRS, in a folder
 ```{r}
 m    <- cia_list_mosaics("D:/Mbalmayo/ORTHO_aligned", from = "2024-12-01", to = "2025-05-15")
 zone <- terra::vect("D:/Mbalmayo/zone.gpkg")                         # one polygon, same CRS as the mosaics
+out  <- "D:/Mbalmayo/canobs_results/segmentation"                    # folder of the results
 
 crop_mosaic <- function(path, folder, margin = 45) {
-   out <- file.path(folder, basename(path))                          # the name, and so the date, is kept
-   if (!file.exists(out))
-      terra::crop(terra::rast(path)[[1:3]], terra::ext(zone) + margin, filename = out, datatype = "INT1U")
-   out
+   f <- file.path(folder, basename(path))                            # the name, and so the date, is kept
+   if (!file.exists(f))
+      terra::crop(terra::rast(path)[[1:3]], terra::ext(zone) + margin, filename = f, datatype = "INT1U")
+   f
 }
-dir.create("D:/Mbalmayo/zone/mosaics", recursive = TRUE)
-mosaics <- vapply(m$path, crop_mosaic, "", folder = "D:/Mbalmayo/zone/mosaics", USE.NAMES = FALSE)
+dir.create(file.path(out, "mosaics"), recursive = TRUE)
+mosaics <- vapply(m$path, crop_mosaic, "", folder = file.path(out, "mosaics"), USE.NAMES = FALSE)
 ```
+
+`mosaics` is what the next functions need: the paths of the `.tif` files, one per date. For crops that are already in a
+folder, `mosaics <- cia_list_mosaics("D:/Mbalmayo/ORTHO_area")$path` is enough.
 
 ## Case 1: a new site
 
 **One mosaic only.** The segmentation gives directly the GeoPackage of this date:
 
 ```{r}
-s <- cia_crowns_segmentation(mosaics[1], "D:/Mbalmayo/zone/crowns")
+s <- cia_crowns_segmentation(mosaics[1], file.path(out, "crowns"))
 terra::plotRGB(terra::rast(mosaics[1]))
 terra::plot(terra::vect(s$output), border = "white", add = TRUE)
 ```
@@ -70,11 +74,11 @@ terra::plot(terra::vect(s$output), border = "white", add = TRUE)
 
 ```{r}
 # 1. one GeoPackage of crowns per date (about 3 minutes per date for 6 ha on a laptop GPU)
-s <- cia_crowns_segmentation(mosaics, "D:/Mbalmayo/zone/crowns")
+s <- cia_crowns_segmentation(mosaics, file.path(out, "crowns"))
 s[, c("mosaic", "status", "crowns", "minutes")]
 
 # 2. the crowns seen on at least one third of the dates (about 1 minute for 12 dates)
-v <- cia_crowns_vote(s, "D:/Mbalmayo/zone/Mbalmayo_crowns_20250512.gpkg")
+v <- cia_crowns_vote(s, file.path(out, "Mbalmayo_crowns_20250512.gpkg"))
 v$crowns       # number of crowns kept
 v$min_dates    # number of dates asked for
 ```
@@ -82,7 +86,7 @@ v$min_dates    # number of dates asked for
 The image at the top of this page was made with these two calls and their default settings, on 12 dates. Files:
 
 ```
-zone/
+canobs_results/segmentation/
   mosaics/                                             the crops, one per date
   crowns/
     20241212_Mbalmayo_ORTHO_aligned_local_crowns.gpkg  crowns of one date: keep these files
@@ -100,13 +104,13 @@ Two weeks later, a new mosaic arrives. Keep the same folder of crowns and the sa
 through the model, then the vote is made again with all the dates, the earlier ones being read from their files.
 
 ```{r}
-new <- crop_mosaic("D:/Mbalmayo/ORTHO_aligned/20250527_Mbalmayo_ORTHO_aligned_local.tif", "D:/Mbalmayo/zone/mosaics")
+new <- crop_mosaic("D:/Mbalmayo/ORTHO_aligned/20250527_Mbalmayo_ORTHO_aligned_local.tif", file.path(out, "mosaics"))
 
 # 1. the new date only
-cia_crowns_segmentation(new, "D:/Mbalmayo/zone/crowns")
+cia_crowns_segmentation(new, file.path(out, "crowns"))
 
 # 2. the vote, with all the dates of the folder: the crowns as known at the last date
-v <- cia_crowns_vote("D:/Mbalmayo/zone/crowns", "D:/Mbalmayo/zone/Mbalmayo_crowns_20250527.gpkg")
+v <- cia_crowns_vote(file.path(out, "crowns"), file.path(out, "Mbalmayo_crowns_20250527.gpkg"))
 v$dates        # the dates used, the new one last
 v$seen_last    # number of crowns seen at the new date
 ```

@@ -69,7 +69,7 @@ reported to canobsIA, not to the authors of CanopyRS.
 
 \examples{
 \dontrun{
-r <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/crowns")
+r <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/canobs_results/segmentation/crowns")
 crowns <- terra::vect(r$output)
 }
 }

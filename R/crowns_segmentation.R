@@ -85,7 +85,7 @@ cia_canopyrs_setup <- function(dir = NULL, weights_from = NULL) {
 #'   `score` (geometric mean of both) and `area_m2`.
 #' @examples
 #' \dontrun{
-#' r <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/crowns")
+#' r <- cia_crowns_segmentation("D:/Mbalmayo/crop.tif", "D:/Mbalmayo/canobs_results/segmentation/crowns")
 #' crowns <- terra::vect(r$output)
 #' }
 #' @export
@@ -141,9 +141,10 @@ cia_crowns_segmentation <- function(mosaics, out_dir, model = "canopyrs", score 
 #' @seealso [cia_crowns_segmentation()]
 #' @examples
 #' \dontrun{
-#' m <- cia_list_mosaics("D:/Mbalmayo/ORTHO_aligned")
-#' s <- cia_crowns_segmentation(m$path, "D:/Mbalmayo/crowns")
-#' v <- cia_crowns_vote(s, "D:/Mbalmayo/Mbalmayo_crowns_vote.gpkg")
+#' out <- "D:/Mbalmayo/canobs_results/segmentation"
+#' mosaics <- cia_list_mosaics("D:/Mbalmayo/ORTHO_area")$path      # the same area at each date
+#' s <- cia_crowns_segmentation(mosaics, file.path(out, "crowns"))
+#' v <- cia_crowns_vote(s, file.path(out, "Mbalmayo_crowns_vote.gpkg"))
 #' }
 #' @export
 cia_crowns_vote <- function(crowns, output, min_dates = NULL, min_iou = 0.5, n_last = NULL) {

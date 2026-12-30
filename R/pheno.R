@@ -119,9 +119,9 @@ cia_pheno_crowns <- function(mosaics, crowns, out_file, model = "tempcnn_couronn
 #' @return A list: pass1 and pass2 (data.frames of what was done), seconds, out_dir.
 #' @examples
 #' \dontrun{
-#' m <- cia_pheno_maps("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/PHENO_maps")
+#' m <- cia_pheno_maps("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/canobs_results/phenology/maps")
 #' # leave the river out (cells of value 1 of the mask)
-#' m <- cia_pheno_maps("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Mbalmayo/PHENO_maps",
+#' m <- cia_pheno_maps("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Mbalmayo/canobs_results/phenology/maps",
 #'                     mask = "D:/canobs/Mbalmayo/masque_fleuve.tif", mask_value = 1)
 #' terra::plot(terra::rast(m$pass2$output[1]))
 #' }

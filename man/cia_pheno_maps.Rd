@@ -93,9 +93,9 @@ the probabilities of every date. The files of pass 1 are deleted at the end unle
 }
 \examples{
 \dontrun{
-m <- cia_pheno_maps("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/PHENO_maps")
+m <- cia_pheno_maps("D:/canobs/Bouamir/ORTHO_aligned", "D:/canobs/Bouamir/canobs_results/phenology/maps")
 # leave the river out (cells of value 1 of the mask)
-m <- cia_pheno_maps("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Mbalmayo/PHENO_maps",
+m <- cia_pheno_maps("D:/canobs/Mbalmayo/ORTHO_aligned", "D:/canobs/Mbalmayo/canobs_results/phenology/maps",
                     mask = "D:/canobs/Mbalmayo/masque_fleuve.tif", mask_value = 1)
 terra::plot(terra::rast(m$pass2$output[1]))
 }

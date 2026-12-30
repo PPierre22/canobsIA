@@ -48,7 +48,7 @@ The model uses neither the date, the species, the site, nor the temperament: onl
 ## Labels of crowns
 
 ```{r}
-p <- cia_pheno_crowns(m$path, "D:/IA_train/couronnes_Mbalmayo.gpkg", "D:/pheno/pheno_Mbalmayo.xlsx",
+p <- cia_pheno_crowns(m$path, "D:/IA_train/couronnes_Mbalmayo.gpkg", "D:/Mbalmayo/canobs_results/phenology/pheno_Mbalmayo.xlsx",
                       id_col = "id", keep_cols = "tx_sp_lvl")
 ```
 
@@ -78,7 +78,7 @@ each class on the reference labels (`cia_models()` and the `.json` file of the m
 ## Maps
 
 ```{r}
-mp <- cia_pheno_maps(m$path, "D:/pheno/maps_Mbalmayo")
+mp <- cia_pheno_maps(m$path, "D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo")
 terra::plot(terra::rast(mp$pass2$output[3]))
 ```
 
@@ -101,7 +101,7 @@ at 0.4 m. 4 times the time of the first pass and maps 4 times larger; the value 
 A river, a rock, a road: areas where the phenophases mean nothing. As with `terra::mask()`:
 
 ```{r}
-mp <- cia_pheno_maps(m$path, "D:/pheno/maps_Mbalmayo",
+mp <- cia_pheno_maps(m$path, "D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo",
                      mask = "D:/masks/river_Mbalmayo.tif", mask_value = 1)
 ```
 
@@ -132,8 +132,8 @@ A polygon mask (GeoPackage) can be rasterised first, e.g. with `terra::rasterize
 ## Labels of crowns from the maps
 
 ```{r}
-q <- cia_pheno_crowns_from_maps("D:/pheno/maps_Mbalmayo", "D:/IA_train/couronnes_Mbalmayo.gpkg",
-                                "D:/pheno/pheno_Mbalmayo_maps.xlsx", id_col = "id")
+q <- cia_pheno_crowns_from_maps("D:/Mbalmayo/canobs_results/phenology/maps_Mbalmayo", "D:/IA_train/couronnes_Mbalmayo.gpkg",
+                                "D:/Mbalmayo/canobs_results/phenology/pheno_Mbalmayo_maps.xlsx", id_col = "id")
 ```
 
 Each cell whose centre is in the crown gets a label (L, D or F, thresholds of the pixel model), then the crown gets
